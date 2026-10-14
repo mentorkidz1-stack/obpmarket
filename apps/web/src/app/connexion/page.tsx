@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { requestOtp, verifyOtp } from "@/lib/api";
+import { requestOtp, verifyOtp, type OtpChannel } from "@/lib/api";
 import { useAuth } from "@/components/auth-provider";
 import { Photo } from "@/components/photo";
 import { Logo } from "@/components/logo";
@@ -16,14 +16,18 @@ export default function LoginPage() {
   const [devCode, setDevCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sentBy, setSentBy] = useState<OtpChannel | null>(null);
+  const [otherChannel, setOtherChannel] = useState<OtpChannel | null>(null);
 
-  async function handleRequestOtp() {
+  async function handleRequestOtp(channel?: OtpChannel) {
     setBusy(true);
     setError(null);
     try {
-      const res = await requestOtp(phone);
+      const res = await requestOtp(phone, channel);
       setDevCode(res.devCode ?? null);
       if (res.devCode) setCode(res.devCode);
+      setSentBy(res.channel ?? null);
+      setOtherChannel(res.availableChannels?.find((c) => c !== res.channel) ?? null);
       setStep("code");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Échec de l'envoi du code.");
@@ -65,7 +69,13 @@ export default function LoginPage() {
         <Logo markClassName="size-11" textClassName="text-xl" />
         <h1 className="mt-4 font-display text-3xl font-extrabold">Se connecter</h1>
         <p className="text-sm text-ink-2">
-          {step === "phone" ? "Avec votre numéro de téléphone." : `Code envoyé au ${phone}.`}
+          {step === "phone"
+            ? "Avec votre numéro de téléphone."
+            : sentBy === "whatsapp"
+              ? `Code envoyé par WhatsApp au ${phone}.`
+              : sentBy === "sms"
+                ? `Code envoyé par SMS au ${phone}.`
+                : `Code envoyé au ${phone}.`}
         </p>
       </div>
 
@@ -90,7 +100,7 @@ export default function LoginPage() {
           <button
             type="button"
             disabled={busy || phone.trim().length < 8}
-            onClick={handleRequestOtp}
+            onClick={() => handleRequestOtp()}
             className="rounded-xl bg-brand py-3 font-semibold text-on-brand disabled:opacity-60"
           >
             {busy ? "Envoi…" : "Recevoir le code"}
@@ -125,6 +135,11 @@ export default function LoginPage() {
           >
             {busy ? "Vérification…" : "Valider"}
           </button>
+          {otherChannel && (
+            <button type="button" disabled={busy} onClick={() => handleRequestOtp(otherChannel)} className="text-xs font-semibold text-brand underline disabled:opacity-60">
+              {otherChannel === "whatsapp" ? "Recevoir le code par WhatsApp" : "Recevoir le code par SMS"}
+            </button>
+          )}
           <button type="button" onClick={() => setStep("phone")} className="text-xs text-ink-2 underline">
             Changer de numéro
           </button>

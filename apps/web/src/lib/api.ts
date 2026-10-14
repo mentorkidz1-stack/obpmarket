@@ -234,11 +234,25 @@ export interface AuthUser {
   createdAt: string;
 }
 
-export async function requestOtp(phone: string): Promise<{ sent: boolean; expiresInMinutes: number; devCode?: string }> {
+export type OtpChannel = "sms" | "whatsapp";
+
+export interface OtpRequestResult {
+  sent: boolean;
+  /** Vrai quand un canal réel a livré le code (SMS ou WhatsApp). */
+  delivered?: boolean;
+  /** Canal par lequel le code est parti. */
+  channel?: OtpChannel | null;
+  /** Canaux utilisables : sert à proposer l'autre canal. */
+  availableChannels?: OtpChannel[];
+  expiresInMinutes: number;
+  devCode?: string;
+}
+
+export async function requestOtp(phone: string, channel?: OtpChannel): Promise<OtpRequestResult> {
   const res = await fetch(`${API_URL}/auth/request-otp`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ phone }),
+    body: JSON.stringify(channel ? { phone, channel } : { phone }),
   });
   if (!res.ok) throw new Error(await readErrorMessage(res, "Échec de l'envoi du code."));
   return res.json();

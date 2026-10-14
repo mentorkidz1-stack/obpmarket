@@ -4,16 +4,18 @@ import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { WhatsAppService } from '../notifications/whatsapp.service.js';
+import { SmsService } from '../notifications/sms.service.js';
 import { SlidingLimiter } from './otp-limiter.js';
 import type { RequestOtpDto } from './dto/request-otp.dto.js';
 import type { VerifyOtpDto } from './dto/verify-otp.dto.js';
 import type { StaffLoginDto } from './dto/staff-login.dto.js';
 
 const OTP_TTL_MINUTES = Number(process.env.OTP_TTL_MINUTES ?? 5);
-/// Indépendant de NODE_ENV : tant qu'aucune passerelle SMS réelle n'est branchée
-/// (docs/decisions/0002-otp-dev-mode.md), le code doit rester visible même en
+type OtpChannel = 'sms' | 'whatsapp';
+/// Indépendant de NODE_ENV : tant que l'envoi réel du code n'est pas branché et testé
+/// (docs/decisions/0002-otp-dev-mode.md, 0021), le code doit rester visible même en
 /// production déployée, sinon personne ne peut se connecter. Mettre OTP_DEV_MODE=false
-/// uniquement une fois une vraie passerelle SMS intégrée.
+/// dès que le SMS (Unimatrix) ou WhatsApp livre réellement les codes.
 const otpDevMode = process.env.OTP_DEV_MODE !== 'false';
 
 /** Ne jamais renvoyer le hash du mot de passe au client, même pour les comptes de démo. */
@@ -40,12 +42,13 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly whatsapp: WhatsAppService,
+    private readonly sms: SmsService,
   ) {}
 
   /**
-   * CPT-01 : envoie un code à usage unique. Par WhatsApp dès que le canal est configuré
-   * (docs/decisions/0014-notifications.md) ; en mode démonstration (OTP_DEV_MODE), le code est
-   * aussi renvoyé dans la réponse. En production réelle, mettre OTP_DEV_MODE=false.
+   * CPT-01 : envoie un code à usage unique, par SMS (Unimatrix) puis par WhatsApp en secours (ordre réglable par
+   * OTP_CHANNELS, docs/decisions/0021) ; en mode démonstration (OTP_DEV_MODE), le code est aussi renvoyé dans la
+   * réponse. En production réelle, mettre OTP_DEV_MODE=false.
    */
   async requestOtp(dto: RequestOtpDto, ip = 'inconnu') {
     this.requestsPerIp.hit(ip);
@@ -56,23 +59,48 @@ export class AuthService {
 
     await this.prisma.otpCode.create({ data: { phone: dto.phone, code, expiresAt } });
 
-    let delivered = false;
-    if (this.whatsapp.isConfigured()) {
-      delivered = await this.whatsapp.sendOtp(dto.phone, code);
-      if (!delivered && !otpDevMode) {
-        throw new ServiceUnavailableException("Impossible d'envoyer le code pour le moment. Réessayez dans un instant.");
+    // Essaie les canaux dans l'ordre : le canal demandé d'abord, puis l'ordre configuré. S'arrête au premier qui livre.
+    const available = this.availableChannels();
+    const order = dto.channel && available.includes(dto.channel) ? [dto.channel, ...available.filter((c) => c !== dto.channel)] : available;
+    let channel: OtpChannel | null = null;
+    for (const candidate of order) {
+      const ok =
+        candidate === 'sms'
+          ? await this.sms.sendOtp(dto.phone, code, OTP_TTL_MINUTES)
+          : await this.whatsapp.sendOtp(dto.phone, code);
+      if (ok) {
+        channel = candidate;
+        break;
       }
-    } else if (!otpDevMode) {
-      // Aucun canal d'envoi et pas de mode démonstration : le code ne pourrait jamais arriver.
-      throw new ServiceUnavailableException("L'envoi du code n'est pas encore disponible.");
+    }
+
+    if (!channel && !otpDevMode) {
+      // Aucun canal n'a livré le code : inutile de laisser la personne attendre un message qui n'arrivera pas.
+      throw new ServiceUnavailableException(
+        available.length > 0
+          ? "Impossible d'envoyer le code pour le moment. Réessayez dans un instant."
+          : "L'envoi du code n'est pas encore disponible.",
+      );
     }
 
     return {
       sent: true,
-      delivered,
+      delivered: channel !== null,
+      channel,
+      /** Canaux utilisables : le site propose « Recevoir par WhatsApp / par SMS » quand il y en a un autre. */
+      availableChannels: available,
       expiresInMinutes: OTP_TTL_MINUTES,
       devCode: otpDevMode ? code : undefined,
     };
+  }
+
+  /** Canaux configurés, dans l'ordre de OTP_CHANNELS (« sms,whatsapp » par défaut). */
+  private availableChannels(): OtpChannel[] {
+    const wanted = (process.env.OTP_CHANNELS ?? 'sms,whatsapp')
+      .split(',')
+      .map((c) => c.trim().toLowerCase())
+      .filter((c): c is OtpChannel => c === 'sms' || c === 'whatsapp');
+    return [...new Set(wanted)].filter((c) => (c === 'sms' ? this.sms.isConfigured() : this.whatsapp.isConfigured()));
   }
 
   /** Valide le code, crée le compte client au premier passage (CPT-01), délivre un jeton. */

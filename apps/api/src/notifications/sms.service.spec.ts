@@ -1,0 +1,105 @@
+import { createHmac } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SmsService } from './sms.service.js';
+
+describe('SmsService', () => {
+  const env = { ...process.env };
+  beforeEach(() => {
+    delete process.env.UNIMTX_ACCESS_KEY_ID;
+    delete process.env.UNIMTX_ACCESS_KEY_SECRET;
+    delete process.env.UNIMTX_SIGNATURE;
+    delete process.env.SMS_DAILY_LIMIT;
+  });
+  afterEach(() => {
+    process.env = { ...env };
+    vi.unstubAllGlobals();
+  });
+
+  it('est désactivé sans identifiant et n\'appelle rien', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const sms = new SmsService();
+    expect(sms.isConfigured()).toBe(false);
+    expect(await sms.sendOtp('+22997377118', '123456', 5)).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('normalise le numéro au format E.164', () => {
+    expect(SmsService.normalizePhone('229 01 97 37 71 18')).toBe('+2290197377118');
+    expect(SmsService.normalizePhone('+22997377118')).toBe('+22997377118');
+  });
+
+  it('signe la requête comme le SDK officiel (clés triées, valeurs encodées, HMAC-SHA256 en base64)', () => {
+    const q = SmsService.buildQuery('sms.message.send', 'kid', 'secret', 1700000000000, 'abc123');
+    const toSign = 'accessKeyId=kid&action=sms.message.send&algorithm=hmac-sha256&nonce=abc123&timestamp=1700000000000';
+    expect(q.signature).toBe(createHmac('sha256', 'secret').update(toSign).digest('base64'));
+    expect(q.algorithm).toBe('hmac-sha256');
+  });
+
+  it('sans secret, n\'ajoute aucune signature', () => {
+    expect(SmsService.buildQuery('sms.message.send', 'kid', '')).toEqual({ action: 'sms.message.send', accessKeyId: 'kid' });
+  });
+
+  it('envoie le code en un seul segment (pas d\'accent, moins de 160 caractères)', () => {
+    const text = SmsService.otpText('482913', 5);
+    expect(text).toContain('482913');
+    expect(text.length).toBeLessThanOrEqual(160);
+    expect(/^[\x20-\x7e]+$/.test(text)).toBe(true);
+  });
+
+  it('envoie un SMS et lit la réponse', async () => {
+    process.env.UNIMTX_ACCESS_KEY_ID = 'kid';
+    process.env.UNIMTX_ACCESS_KEY_SECRET = 'secret';
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ code: '0', message: 'Success', data: {} }) });
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await new SmsService().sendOtp('+229 01 97 37 71 18', '482913', 5)).toBe(true);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('https://api.unimtx.com?');
+    expect(url).toContain('action=sms.message.send');
+    expect(url).toContain('accessKeyId=kid');
+    expect(url).not.toContain('secret');
+    const body = JSON.parse(init.body);
+    expect(body.to).toBe('+2290197377118');
+    expect(body.text).toContain('482913');
+  });
+
+  it('utilise le nom d\'expéditeur quand il est défini', async () => {
+    process.env.UNIMTX_ACCESS_KEY_ID = 'kid';
+    process.env.UNIMTX_SIGNATURE = 'OBPMarket';
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ code: 0 }) });
+    vi.stubGlobal('fetch', fetchMock);
+    await new SmsService().sendText('+22997377118', 'Bonjour');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ signature: 'OBPMarket', content: 'Bonjour' });
+  });
+
+  it('renvoie false (sans erreur) quand le fournisseur refuse', async () => {
+    process.env.UNIMTX_ACCESS_KEY_ID = 'kid';
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 400, json: async () => ({ code: '100', message: 'Insufficient balance' }) }));
+    expect(await new SmsService().sendText('+22997377118', 'x')).toBe(false);
+  });
+
+  it('renvoie false quand la réponse n\'a pas le code 0 même en HTTP 200', async () => {
+    process.env.UNIMTX_ACCESS_KEY_ID = 'kid';
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ code: '104', message: 'Invalid' }) }));
+    expect(await new SmsService().sendText('+22997377118', 'x')).toBe(false);
+  });
+
+  it('respecte le plafond d\'envois du jour', async () => {
+    process.env.UNIMTX_ACCESS_KEY_ID = 'kid';
+    process.env.SMS_DAILY_LIMIT = '2';
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ code: '0' }) });
+    vi.stubGlobal('fetch', fetchMock);
+    const sms = new SmsService();
+    expect(await sms.sendText('+22997377118', 'a')).toBe(true);
+    expect(await sms.sendText('+22997377118', 'b')).toBe(true);
+    expect(await sms.sendText('+22997377118', 'c')).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('ne plante pas sur une erreur réseau', async () => {
+    process.env.UNIMTX_ACCESS_KEY_ID = 'kid';
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('timeout')));
+    expect(await new SmsService().sendText('+22997377118', 'x')).toBe(false);
+  });
+});
