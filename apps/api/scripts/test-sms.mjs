@@ -12,7 +12,6 @@ import { createHmac, randomBytes } from 'node:crypto';
 const keyId = process.env.UNIMTX_ACCESS_KEY_ID;
 const secret = process.env.UNIMTX_ACCESS_KEY_SECRET ?? '';
 const endpoint = process.env.UNIMTX_ENDPOINT || 'https://api.unimtx.com';
-const sender = process.env.UNIMTX_SIGNATURE;
 const phones = process.argv.slice(2);
 
 if (!keyId) {
@@ -43,11 +42,11 @@ let failures = 0;
 for (const raw of phones) {
   const to = `+${raw.replace(/\D/g, '')}`;
   const code = String(Math.floor(100000 + Math.random() * 900000));
-  const text = `OBP Market: votre code est ${code}. Valable 5 min. Ne le partagez avec personne.`;
-  const body = sender ? { to, signature: sender, content: text } : { to, text };
+  // Même appel que l'API : code de connexion par le modèle intégré d'Unimatrix (le texte libre est refusé vers le Bénin).
+  const body = { to, code, ttl: 300 };
   const started = Date.now();
   try {
-    const res = await fetch(`${endpoint}?${query('sms.message.send')}`, {
+    const res = await fetch(`${endpoint}?${query('otp.send')}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json;charset=utf-8', Accept: 'application/json' },
       body: JSON.stringify(body),

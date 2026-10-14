@@ -10,14 +10,23 @@ exige une vérification d'entreprise de 1 à 3 semaines. Le compte Unimatrix est
 
 ## Décision
 
-- **`SmsService`** (`apps/api/src/notifications/sms.service.ts`) appelle l'API Unimatrix `sms.message.send`, avec requête
-  signée en HMAC-SHA256 si le secret est renseigné. Sans `UNIMTX_ACCESS_KEY_ID`, le canal est désactivé.
+- **`SmsService`** (`apps/api/src/notifications/sms.service.ts`) appelle l'API Unimatrix `otp.send` pour le code de
+  connexion (et `sms.message.send` pour un texte libre), avec requête signée en HMAC-SHA256 si le secret est renseigné.
+  Sans `UNIMTX_ACCESS_KEY_ID`, le canal est désactivé.
 - **Ordre des canaux** : `OTP_CHANNELS` (par défaut `sms,whatsapp`). Le code part par le premier canal configuré qui livre ;
   le site propose « Recevoir le code par WhatsApp / par SMS » si l'autre canal existe. La réponse de `POST /auth/request-otp`
   indique `channel` et `availableChannels`.
-- **Coût borné** : texte sans accent (un seul SMS), plafond `SMS_DAILY_LIMIT` (300 par jour), et les limites déjà en place
+- **Coût borné** : un seul SMS par code, plafond `SMS_DAILY_LIMIT` (300 par jour), et les limites déjà en place
   (3 codes / 10 min par numéro, 10 par IP). Les sessions client durent 30 jours : un code par mois et par appareil.
 - **Aucun secret journalisé**. Un refus du fournisseur est signalé dans les journaux (code et message), jamais le secret.
+
+## Constat de l'essai réel (2026-10-14)
+
+- Compte en **mode simple** : seul l'identifiant (AccessKey ID) est nécessaire, pas de secret ni de signature.
+- `sms.message.send` avec un texte libre vers le Bénin est **refusé** : `107141 SmsTemplateNotExists`. Il faudrait enregistrer
+  un modèle (et sans doute un nom d'expéditeur) dans la console.
+- `otp.send` avec notre propre code (`{ to, code, ttl }`) est **accepté** (pays BJ, 1 SMS) : c'est l'appel retenu pour le
+  code de connexion. Le texte du SMS est celui du modèle intégré d'Unimatrix.
 
 ## Mise en service
 

@@ -61,7 +61,7 @@ export class SmsService {
     return query;
   }
 
-  /** Texte sans accent : un seul segment de 160 caractères, donc un seul SMS facturé. */
+  /** Texte libre (hors code de connexion) : sans accent, un seul segment de 160 caractères, donc un seul SMS facturé. */
   static otpText(code: string, ttlMinutes: number): string {
     return `OBP Market: votre code est ${code}. Valable ${ttlMinutes} min. Ne le partagez avec personne.`;
   }
@@ -81,16 +81,25 @@ export class SmsService {
     return true;
   }
 
+  /**
+   * Code de connexion : API « otp.send » d'Unimatrix, avec notre propre code. Vers le Bénin, le texte libre est refusé
+   * (« SmsTemplateNotExists ») ; le modèle de code intégré, lui, est accepté sans enregistrement préalable.
+   */
   sendOtp(phone: string, code: string, ttlMinutes: number): Promise<boolean> {
-    return this.sendText(phone, SmsService.otpText(code, ttlMinutes));
+    return this.call('otp.send', { to: SmsService.normalizePhone(phone), code, ttl: Math.max(1, ttlMinutes) * 60 });
   }
 
-  async sendText(phone: string, text: string): Promise<boolean> {
-    if (!this.isConfigured() || !this.allow()) return false;
+  /** Texte libre : peut être refusé selon le pays tant qu'aucun modèle n'est enregistré chez le fournisseur. */
+  sendText(phone: string, text: string): Promise<boolean> {
+    const to = SmsService.normalizePhone(phone);
     const sender = process.env.UNIMTX_SIGNATURE;
-    const body = sender ? { to: SmsService.normalizePhone(phone), signature: sender, content: text } : { to: SmsService.normalizePhone(phone), text };
+    return this.call('sms.message.send', sender ? { to, signature: sender, content: text } : { to, text });
+  }
+
+  private async call(action: string, body: Record<string, unknown>): Promise<boolean> {
+    if (!this.isConfigured() || !this.allow()) return false;
     try {
-      const query = new URLSearchParams(SmsService.buildQuery('sms.message.send', this.keyId, this.secret));
+      const query = new URLSearchParams(SmsService.buildQuery(action, this.keyId, this.secret));
       const res = await fetch(`${this.endpoint}?${query.toString()}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json;charset=utf-8', Accept: 'application/json' },

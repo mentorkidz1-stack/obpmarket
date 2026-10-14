@@ -56,12 +56,20 @@ describe('SmsService', () => {
     expect(await new SmsService().sendOtp('+229 01 97 37 71 18', '482913', 5)).toBe(true);
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toContain('https://api.unimtx.com?');
-    expect(url).toContain('action=sms.message.send');
+    expect(url).toContain('action=otp.send');
     expect(url).toContain('accessKeyId=kid');
     expect(url).not.toContain('secret');
     const body = JSON.parse(init.body);
-    expect(body.to).toBe('+2290197377118');
-    expect(body.text).toContain('482913');
+    expect(body).toEqual({ to: '+2290197377118', code: '482913', ttl: 300 });
+  });
+
+  it('envoie le texte libre par sms.message.send', async () => {
+    process.env.UNIMTX_ACCESS_KEY_ID = 'kid';
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ code: '0' }) });
+    vi.stubGlobal('fetch', fetchMock);
+    await new SmsService().sendText('+22997377118', 'Bonjour');
+    expect(fetchMock.mock.calls[0][0]).toContain('action=sms.message.send');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ to: '+22997377118', text: 'Bonjour' });
   });
 
   it('utilise le nom d\'expéditeur quand il est défini', async () => {
