@@ -9,6 +9,11 @@ describe('SmsService', () => {
     delete process.env.UNIMTX_ACCESS_KEY_SECRET;
     delete process.env.UNIMTX_SIGNATURE;
     delete process.env.SMS_DAILY_LIMIT;
+    delete process.env.SMS_PROVIDER;
+    delete process.env.BUDGETSMS_USERNAME;
+    delete process.env.BUDGETSMS_USERID;
+    delete process.env.BUDGETSMS_HANDLE;
+    delete process.env.BUDGETSMS_SENDERID;
   });
   afterEach(() => {
     process.env = { ...env };
@@ -110,6 +115,47 @@ describe('SmsService', () => {
     expect(await sms.sendText('+22997377118', 'b')).toBe(true);
     expect(await sms.sendText('+22997377118', 'c')).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  describe('BudgetSMS', () => {
+    beforeEach(() => {
+      process.env.BUDGETSMS_USERNAME = 'obp';
+      process.env.BUDGETSMS_USERID = '123';
+      process.env.BUDGETSMS_HANDLE = 'secrethandle';
+    });
+
+    it('est utilisé dès que ses identifiants sont renseignés', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, text: async () => 'OK 99887766' });
+      vi.stubGlobal('fetch', fetchMock);
+      const sms = new SmsService();
+      expect(sms.isConfigured()).toBe(true);
+      expect(await sms.sendOtp('+229 90 50 46 86', '482913', 5)).toBe(true);
+
+      const url = new URL(fetchMock.mock.calls[0][0]);
+      expect(url.origin + url.pathname).toBe('https://api.budgetsms.net/sendsms/');
+      expect(url.searchParams.get('username')).toBe('obp');
+      expect(url.searchParams.get('userid')).toBe('123');
+      expect(url.searchParams.get('handle')).toBe('secrethandle');
+      expect(url.searchParams.get('senderid')).toBe('OBPMarket');
+      // Numéro international sans « + », complété du préfixe 01 pour un ancien numéro à 8 chiffres.
+      expect(url.searchParams.get('to')).toBe('2290190504686');
+      expect(url.searchParams.get('msg')).toContain('482913');
+      expect(url.searchParams.get('msg')!.length).toBeLessThanOrEqual(160);
+    });
+
+    it('renvoie false sur une réponse « ERR »', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, text: async () => 'ERR 2001' }));
+      expect(await new SmsService().sendOtp('+2290190504686', '123456', 5)).toBe(false);
+    });
+
+    it('SMS_PROVIDER=unimtx impose Unimatrix quand les deux sont configurés', async () => {
+      process.env.UNIMTX_ACCESS_KEY_ID = 'kid';
+      process.env.SMS_PROVIDER = 'unimtx';
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ code: '0' }) });
+      vi.stubGlobal('fetch', fetchMock);
+      await new SmsService().sendOtp('+2290190504686', '123456', 5);
+      expect(fetchMock.mock.calls[0][0]).toContain('api.unimtx.com');
+    });
   });
 
   it('ne plante pas sur une erreur réseau', async () => {

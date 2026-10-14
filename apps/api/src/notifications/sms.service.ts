@@ -2,9 +2,15 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 
 /**
- * Envoi de SMS par Unimatrix (https://www.unimtx.com) : canal principal du code de connexion, WhatsApp venant en secours
- * (ou l'inverse, voir OTP_CHANNELS). Désactivé tant que l'identifiant n'est pas renseigné.
+ * Envoi de SMS : canal principal du code de connexion, WhatsApp venant en secours (ou l'inverse, voir OTP_CHANNELS).
+ * Deux fournisseurs, choisis par SMS_PROVIDER (« budgetsms » ou « unimtx »), sinon le premier dont les identifiants
+ * sont renseignés (BudgetSMS d'abord). Désactivé tant qu'aucun n'est configuré.
  *
+ * BudgetSMS (https://www.budgetsms.net) :
+ *   BUDGETSMS_USERNAME / BUDGETSMS_USERID / BUDGETSMS_HANDLE   identifiants de « Détails de l'API »
+ *   BUDGETSMS_SENDERID        expéditeur (11 caractères alphanumériques au plus)         — défaut OBPMarket
+ *
+ * Unimatrix (https://www.unimtx.com) :
  *   UNIMTX_ACCESS_KEY_ID      identifiant d'accès
  *   UNIMTX_ACCESS_KEY_SECRET  secret : active la signature des requêtes (recommandé)
  *   UNIMTX_SIGNATURE          nom d'expéditeur à faire valider (facultatif) ; sans lui, expéditeur par défaut
@@ -33,8 +39,29 @@ export class SmsService {
     return Number.isFinite(n) && n > 0 ? n : 300;
   }
 
+  private get budget() {
+    return {
+      username: process.env.BUDGETSMS_USERNAME ?? '',
+      userid: process.env.BUDGETSMS_USERID ?? '',
+      handle: process.env.BUDGETSMS_HANDLE ?? '',
+      senderid: process.env.BUDGETSMS_SENDERID || 'OBPMarket',
+    };
+  }
+
+  /** Fournisseur actif : celui demandé par SMS_PROVIDER s'il est configuré, sinon le premier configuré. */
+  private get provider(): 'budgetsms' | 'unimtx' | null {
+    const b = this.budget;
+    const hasBudget = !!(b.username && b.userid && b.handle);
+    const hasUnimtx = !!this.keyId;
+    const wanted = (process.env.SMS_PROVIDER ?? '').toLowerCase();
+    if (wanted === 'unimtx' && hasUnimtx) return 'unimtx';
+    if (wanted === 'budgetsms' && hasBudget) return 'budgetsms';
+    if (hasBudget) return 'budgetsms';
+    return hasUnimtx ? 'unimtx' : null;
+  }
+
   isConfigured(): boolean {
-    return !!this.keyId;
+    return this.provider !== null;
   }
 
   /**
@@ -91,14 +118,47 @@ export class SmsService {
    * (« SmsTemplateNotExists ») ; le modèle de code intégré, lui, est accepté sans enregistrement préalable.
    */
   sendOtp(phone: string, code: string, ttlMinutes: number): Promise<boolean> {
+    if (this.provider === 'budgetsms') return this.callBudget(phone, SmsService.otpText(code, ttlMinutes));
     return this.call('otp.send', { to: SmsService.normalizePhone(phone), code, ttl: Math.max(1, ttlMinutes) * 60 });
   }
 
   /** Texte libre : peut être refusé selon le pays tant qu'aucun modèle n'est enregistré chez le fournisseur. */
   sendText(phone: string, text: string): Promise<boolean> {
+    if (this.provider === 'budgetsms') return this.callBudget(phone, text);
     const to = SmsService.normalizePhone(phone);
     const sender = process.env.UNIMTX_SIGNATURE;
     return this.call('sms.message.send', sender ? { to, signature: sender, content: text } : { to, text });
+  }
+
+  /** BudgetSMS : appel GET ; la réponse est « OK <identifiant> » ou « ERR <code> » (liste des codes dans leur documentation). */
+  private async callBudget(phone: string, text: string): Promise<boolean> {
+    if (this.provider !== 'budgetsms' || !this.allow()) return false;
+    const b = this.budget;
+    try {
+      const params = new URLSearchParams({
+        username: b.username,
+        userid: b.userid,
+        handle: b.handle,
+        msg: text,
+        senderid: b.senderid,
+        // Format attendu : numéro international sans « + » ni « 00 ».
+        to: SmsService.normalizePhone(phone).slice(1),
+        price: '1',
+      });
+      const res = await fetch(`${process.env.BUDGETSMS_ENDPOINT || 'https://api.budgetsms.net/sendsms/'}?${params.toString()}`, {
+        method: 'GET',
+        signal: AbortSignal.timeout(10_000),
+      });
+      const body = (await res.text().catch(() => '')).trim();
+      if (!res.ok || !/^OK\b/i.test(body)) {
+        this.logger.warn(`SMS : envoi refusé par BudgetSMS (HTTP ${res.status}) ${body.slice(0, 120)}`);
+        return false;
+      }
+      return true;
+    } catch (err) {
+      this.logger.warn(`SMS : envoi impossible (${err instanceof Error ? err.message : err})`);
+      return false;
+    }
   }
 
   private async call(action: string, body: Record<string, unknown>): Promise<boolean> {
