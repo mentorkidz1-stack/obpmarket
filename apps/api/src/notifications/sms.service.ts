@@ -3,8 +3,17 @@ import { Injectable, Logger } from '@nestjs/common';
 
 /**
  * Envoi de SMS : canal principal du code de connexion, WhatsApp venant en secours (ou l'inverse, voir OTP_CHANNELS).
- * Deux fournisseurs, choisis par SMS_PROVIDER (« budgetsms » ou « unimtx »), sinon le premier dont les identifiants
- * sont renseignés (BudgetSMS d'abord). Désactivé tant qu'aucun n'est configuré.
+ * Trois fournisseurs, choisis par SMS_PROVIDER (« budgetsms », « http » ou « unimtx »), sinon le premier dont les
+ * identifiants sont renseignés (BudgetSMS, puis HTTP, puis Unimatrix). Désactivé tant qu'aucun n'est configuré.
+ *
+ * HTTP générique (passerelle d'un opérateur ou d'un agrégateur local, sans code spécifique) :
+ *   SMS_HTTP_URL              adresse, avec les repères {to} {to_digits} {text} {code} {sender}
+ *   SMS_HTTP_METHOD           GET (défaut) ou POST
+ *   SMS_HTTP_BODY             corps du POST, avec les mêmes repères (JSON par défaut)
+ *   SMS_HTTP_CONTENT_TYPE     type du corps                                              — défaut application/json
+ *   SMS_HTTP_HEADERS          en-têtes en JSON, par exemple {"Authorization":"Bearer ..."}
+ *   SMS_HTTP_SUCCESS          expression régulière que la réponse doit contenir pour être un succès (sinon : HTTP 2xx)
+ *   SMS_SENDER                expéditeur transmis par {sender}                           — défaut OBPMarket
  *
  * BudgetSMS (https://www.budgetsms.net) :
  *   BUDGETSMS_USERNAME / BUDGETSMS_USERID / BUDGETSMS_HANDLE   identifiants de « Détails de l'API »
@@ -49,15 +58,26 @@ export class SmsService {
   }
 
   /** Fournisseur actif : celui demandé par SMS_PROVIDER s'il est configuré, sinon le premier configuré. */
-  private get provider(): 'budgetsms' | 'unimtx' | null {
+  private get provider(): 'budgetsms' | 'http' | 'unimtx' | null {
     const b = this.budget;
-    const hasBudget = !!(b.username && b.userid && b.handle);
-    const hasUnimtx = !!this.keyId;
-    const wanted = (process.env.SMS_PROVIDER ?? '').toLowerCase();
-    if (wanted === 'unimtx' && hasUnimtx) return 'unimtx';
-    if (wanted === 'budgetsms' && hasBudget) return 'budgetsms';
-    if (hasBudget) return 'budgetsms';
-    return hasUnimtx ? 'unimtx' : null;
+    const has = {
+      budgetsms: !!(b.username && b.userid && b.handle),
+      http: !!process.env.SMS_HTTP_URL,
+      unimtx: !!this.keyId,
+    };
+    const wanted = (process.env.SMS_PROVIDER ?? '').toLowerCase() as keyof typeof has;
+    if (wanted in has && has[wanted]) return wanted;
+    if (has.budgetsms) return 'budgetsms';
+    if (has.http) return 'http';
+    return has.unimtx ? 'unimtx' : null;
+  }
+
+  /**
+   * Remplace les repères {to} {to_digits} {text} {code} {sender} d'un modèle. `encode` adapte la valeur à l'endroit où
+   * elle est insérée (adresse, JSON ou formulaire) ; un repère inconnu est laissé tel quel.
+   */
+  static fill(template: string, values: Record<string, string>, encode: (v: string) => string): string {
+    return template.replace(/\{(to|to_digits|text|code|sender)\}/g, (_m, key: string) => encode(values[key] ?? ''));
   }
 
   isConfigured(): boolean {
@@ -119,15 +139,55 @@ export class SmsService {
    */
   sendOtp(phone: string, code: string, ttlMinutes: number): Promise<boolean> {
     if (this.provider === 'budgetsms') return this.callBudget(phone, SmsService.otpText(code, ttlMinutes));
+    if (this.provider === 'http') return this.callHttp(phone, SmsService.otpText(code, ttlMinutes), code);
     return this.call('otp.send', { to: SmsService.normalizePhone(phone), code, ttl: Math.max(1, ttlMinutes) * 60 });
   }
 
   /** Texte libre : peut être refusé selon le pays tant qu'aucun modèle n'est enregistré chez le fournisseur. */
   sendText(phone: string, text: string): Promise<boolean> {
     if (this.provider === 'budgetsms') return this.callBudget(phone, text);
+    if (this.provider === 'http') return this.callHttp(phone, text, '');
     const to = SmsService.normalizePhone(phone);
     const sender = process.env.UNIMTX_SIGNATURE;
     return this.call('sms.message.send', sender ? { to, signature: sender, content: text } : { to, text });
+  }
+
+  /** Passerelle HTTP quelconque, décrite entièrement par la configuration (adresse, méthode, corps, en-têtes). */
+  private async callHttp(phone: string, text: string, code: string): Promise<boolean> {
+    const urlTemplate = process.env.SMS_HTTP_URL;
+    if (this.provider !== 'http' || !urlTemplate || !this.allow()) return false;
+    const to = SmsService.normalizePhone(phone);
+    const values = { to, to_digits: to.slice(1), text, code, sender: process.env.SMS_SENDER || 'OBPMarket' };
+    const method = (process.env.SMS_HTTP_METHOD ?? 'GET').toUpperCase() === 'POST' ? 'POST' : 'GET';
+    const contentType = process.env.SMS_HTTP_CONTENT_TYPE || 'application/json';
+    const bodyTemplate = process.env.SMS_HTTP_BODY;
+    try {
+      let headers: Record<string, string> = {};
+      if (process.env.SMS_HTTP_HEADERS) headers = JSON.parse(process.env.SMS_HTTP_HEADERS) as Record<string, string>;
+      const isJson = contentType.includes('json');
+      const url = SmsService.fill(urlTemplate, values, encodeURIComponent);
+      const body =
+        method === 'POST' && bodyTemplate
+          ? SmsService.fill(bodyTemplate, values, isJson ? (v) => JSON.stringify(v).slice(1, -1) : encodeURIComponent)
+          : undefined;
+      const res = await fetch(url, {
+        method,
+        headers: { ...(body ? { 'Content-Type': contentType } : {}), ...headers },
+        body,
+        signal: AbortSignal.timeout(10_000),
+      });
+      const answer = (await res.text().catch(() => '')).trim();
+      const expected = process.env.SMS_HTTP_SUCCESS;
+      const ok = res.ok && (!expected || new RegExp(expected, 'i').test(answer));
+      if (!ok) {
+        this.logger.warn(`SMS : envoi refusé par la passerelle HTTP (HTTP ${res.status}) ${answer.slice(0, 120)}`);
+        return false;
+      }
+      return true;
+    } catch (err) {
+      this.logger.warn(`SMS : envoi impossible (${err instanceof Error ? err.message : err})`);
+      return false;
+    }
   }
 
   /** BudgetSMS : appel GET ; la réponse est « OK <identifiant> » ou « ERR <code> » (liste des codes dans leur documentation). */

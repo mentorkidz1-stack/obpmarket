@@ -158,6 +158,50 @@ describe('SmsService', () => {
     });
   });
 
+  describe('passerelle HTTP générique', () => {
+    afterEach(() => {
+      for (const k of ['SMS_HTTP_URL', 'SMS_HTTP_METHOD', 'SMS_HTTP_BODY', 'SMS_HTTP_CONTENT_TYPE', 'SMS_HTTP_HEADERS', 'SMS_HTTP_SUCCESS', 'SMS_SENDER']) {
+        delete process.env[k];
+      }
+    });
+
+    it('remplit l\'adresse d\'un appel GET en encodant les valeurs', async () => {
+      process.env.SMS_HTTP_URL = 'https://sms.example.bj/send?user=obp&to={to_digits}&from={sender}&text={text}';
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, text: async () => 'OK' });
+      vi.stubGlobal('fetch', fetchMock);
+
+      expect(await new SmsService().sendOtp('+229 90 50 46 86', '482913', 5)).toBe(true);
+      const url = new URL(fetchMock.mock.calls[0][0]);
+      expect(url.searchParams.get('to')).toBe('2290190504686');
+      expect(url.searchParams.get('from')).toBe('OBPMarket');
+      expect(url.searchParams.get('text')).toContain('482913');
+      expect(fetchMock.mock.calls[0][1].method).toBe('GET');
+    });
+
+    it('envoie un POST JSON avec en-têtes et vérifie la réponse attendue', async () => {
+      process.env.SMS_HTTP_URL = 'https://sms.example.bj/api/messages';
+      process.env.SMS_HTTP_METHOD = 'POST';
+      process.env.SMS_HTTP_BODY = '{"to":"{to}","sender":"{sender}","message":"{text}"}';
+      process.env.SMS_HTTP_HEADERS = '{"Authorization":"Bearer abc"}';
+      process.env.SMS_HTTP_SUCCESS = '"status":\\s*"sent"';
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, text: async () => '{"status": "sent"}' });
+      vi.stubGlobal('fetch', fetchMock);
+
+      expect(await new SmsService().sendText('+2290190504686', 'Bonjour "client"')).toBe(true);
+      const init = fetchMock.mock.calls[0][1];
+      expect(init.headers.Authorization).toBe('Bearer abc');
+      expect(init.headers['Content-Type']).toBe('application/json');
+      expect(JSON.parse(init.body)).toEqual({ to: '+2290190504686', sender: 'OBPMarket', message: 'Bonjour "client"' });
+    });
+
+    it('refuse quand la réponse ne contient pas le succès attendu', async () => {
+      process.env.SMS_HTTP_URL = 'https://sms.example.bj/send?to={to}';
+      process.env.SMS_HTTP_SUCCESS = '^OK';
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, text: async () => 'ERROR 12 invalid sender' }));
+      expect(await new SmsService().sendText('+2290190504686', 'x')).toBe(false);
+    });
+  });
+
   it('ne plante pas sur une erreur réseau', async () => {
     process.env.UNIMTX_ACCESS_KEY_ID = 'kid';
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('timeout')));

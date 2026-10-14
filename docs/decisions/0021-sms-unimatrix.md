@@ -28,6 +28,19 @@ exige une vérification d'entreprise de 1 à 3 semaines. Le compte Unimatrix est
 - `otp.send` avec notre propre code (`{ to, code, ttl }`) est **accepté** (pays BJ, 1 SMS) : c'est l'appel retenu pour le
   code de connexion. Le texte du SMS est celui du modèle intégré d'Unimatrix.
 
+## Exigence de la société : SMS direct (2026-10-14)
+
+La société veut que le code arrive **par SMS**, pas seulement par WhatsApp. Le SMS vers MTN Bénin passe mal par les routes
+internationales (Unimatrix : « Delivered » mais non reçu ; BudgetSMS : paiement par carte impossible ; Twilio : expéditeur à
+enregistrer, environ 3 semaines). Décision : brancher le SMS **par un accès opérateur ou agrégateur local**.
+
+- `SmsService` accepte une **passerelle HTTP générique** (`SMS_PROVIDER=http`, `SMS_HTTP_URL`…) : tout fournisseur qui expose
+  une adresse d'envoi se branche par configuration, sans développement.
+- Démarches : MTN Business Bénin, Moov Africa Bénin (et Celtiis), avec RCCM et IFU, demande d'un **accès SMS API / SMPP**
+  et d'un expéditeur « OBPMarket » enregistré (ARCEP).
+- En attendant : vérification du compte Unimatrix (expéditeur personnalisé) et essai sur Moov / Celtiis.
+- `OTP_DEV_MODE` reste à `true` tant qu'une livraison réelle vers MTN n'est pas constatée.
+
 ## Mise en service
 
 1. Sur Render (API), ajouter `UNIMTX_ACCESS_KEY_ID` et `UNIMTX_ACCESS_KEY_SECRET` (et au besoin `UNIMTX_SIGNATURE`).
