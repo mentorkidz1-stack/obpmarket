@@ -40,7 +40,9 @@ function query(action) {
 
 let failures = 0;
 for (const raw of phones) {
-  const to = `+${raw.replace(/\D/g, '')}`;
+  const digits = raw.replace(/\D/g, '');
+  // Numéros béninois : 10 chiffres depuis fin 2024 (préfixe 01) ; un ancien numéro à 8 chiffres est complété.
+  const to = /^229[2-9]\d{7}$/.test(digits) ? `+22901${digits.slice(3)}` : `+${digits}`;
   const code = String(Math.floor(100000 + Math.random() * 900000));
   // Même appel que l'API : code de connexion par le modèle intégré d'Unimatrix (le texte libre est refusé vers le Bénin).
   const body = { to, code, ttl: 300 };

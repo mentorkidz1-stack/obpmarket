@@ -31,9 +31,13 @@ export class WhatsAppService {
     return !!this.token && !!this.phoneNumberId;
   }
 
-  /** « +229 01 97 37 71 18 » → « 2290197377118 » (format attendu par l'API). */
+  /**
+   * « +229 01 97 37 71 18 » → « 2290197377118 » (format attendu par l'API). Un ancien numéro à 8 chiffres
+   * (« +229 97 37 71 18 ») reçoit le préfixe « 01 » en vigueur depuis fin 2024.
+   */
   static normalizePhone(phone: string): string {
-    return phone.replace(/\D/g, '');
+    const digits = phone.replace(/\D/g, '');
+    return /^229[2-9]\d{7}$/.test(digits) ? `22901${digits.slice(3)}` : digits;
   }
 
   /** Les paramètres de modèle n'acceptent ni retours à la ligne, ni tabulations, ni longues suites d'espaces. */

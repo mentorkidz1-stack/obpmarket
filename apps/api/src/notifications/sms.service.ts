@@ -37,9 +37,14 @@ export class SmsService {
     return !!this.keyId;
   }
 
-  /** « 01 97 37 71 18 » ou « +229 … » → « +2290197377118 » (format E.164 attendu). */
+  /**
+   * Numéro au format E.164 attendu par le fournisseur. Depuis fin 2024, les numéros béninois ont 10 chiffres
+   * (préfixe « 01 ») : un numéro saisi à l'ancienne, sur 8 chiffres (« +229 90 50 46 86 »), est complété.
+   */
   static normalizePhone(phone: string): string {
-    return `+${phone.replace(/\D/g, '')}`;
+    const digits = phone.replace(/\D/g, '');
+    if (/^229[2-9]\d{7}$/.test(digits)) return `+22901${digits.slice(3)}`;
+    return `+${digits}`;
   }
 
   /**

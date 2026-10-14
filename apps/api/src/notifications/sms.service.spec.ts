@@ -26,7 +26,14 @@ describe('SmsService', () => {
 
   it('normalise le numéro au format E.164', () => {
     expect(SmsService.normalizePhone('229 01 97 37 71 18')).toBe('+2290197377118');
-    expect(SmsService.normalizePhone('+22997377118')).toBe('+22997377118');
+    expect(SmsService.normalizePhone('+22997377118')).toBe('+2290197377118');
+  });
+
+  it('complète un ancien numéro béninois à 8 chiffres avec le préfixe 01', () => {
+    expect(SmsService.normalizePhone('+229 90 50 46 86')).toBe('+2290190504686');
+    expect(SmsService.normalizePhone('+2290190504686')).toBe('+2290190504686');
+    // Un numéro d'un autre pays n'est pas modifié.
+    expect(SmsService.normalizePhone('+33612345678')).toBe('+33612345678');
   });
 
   it('signe la requête comme le SDK officiel (clés triées, valeurs encodées, HMAC-SHA256 en base64)', () => {
@@ -69,7 +76,7 @@ describe('SmsService', () => {
     vi.stubGlobal('fetch', fetchMock);
     await new SmsService().sendText('+22997377118', 'Bonjour');
     expect(fetchMock.mock.calls[0][0]).toContain('action=sms.message.send');
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ to: '+22997377118', text: 'Bonjour' });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ to: '+2290197377118', text: 'Bonjour' });
   });
 
   it('utilise le nom d\'expéditeur quand il est défini', async () => {
