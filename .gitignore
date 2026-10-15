@@ -36,3 +36,7 @@ Thumbs.db
 # Misc
 coverage/
 *.tsbuildinfo
+
+# Sauvegardes locales de la base (données personnelles : ne jamais publier)
+backups/
+apps/api/backups/
