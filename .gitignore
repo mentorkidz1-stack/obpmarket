@@ -40,3 +40,6 @@ coverage/
 # Sauvegardes locales de la base (données personnelles : ne jamais publier)
 backups/
 apps/api/backups/
+
+# Guide interne des administrateurs : ne pas publier tant que le depot est public
+docs/Guide_administrateur_*.docx
