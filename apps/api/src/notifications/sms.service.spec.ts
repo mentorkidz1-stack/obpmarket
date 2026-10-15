@@ -75,6 +75,24 @@ describe('SmsService', () => {
     expect(body).toEqual({ to: '+2290197377118', code: '482913', ttl: 300 });
   });
 
+  it('utilise le modèle approuvé et l\'expéditeur validé quand ils sont configurés', async () => {
+    process.env.UNIMTX_ACCESS_KEY_ID = 'kid';
+    process.env.UNIMTX_SIGNATURE = 'OBPMarket';
+    process.env.UNIMTX_TEMPLATE_ID = 'obp_otp';
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ code: '0' }) });
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await new SmsService().sendOtp('+229 90 50 46 86', '482913', 5)).toBe(true);
+    expect(fetchMock.mock.calls[0][0]).toContain('action=sms.message.send');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      to: '+2290190504686',
+      signature: 'OBPMarket',
+      templateId: 'obp_otp',
+      templateData: { code: '482913' },
+    });
+    delete process.env.UNIMTX_TEMPLATE_ID;
+  });
+
   it('envoie le texte libre par sms.message.send', async () => {
     process.env.UNIMTX_ACCESS_KEY_ID = 'kid';
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ code: '0' }) });

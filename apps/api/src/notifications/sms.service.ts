@@ -22,7 +22,8 @@ import { Injectable, Logger } from '@nestjs/common';
  * Unimatrix (https://www.unimtx.com) :
  *   UNIMTX_ACCESS_KEY_ID      identifiant d'accès
  *   UNIMTX_ACCESS_KEY_SECRET  secret : active la signature des requêtes (recommandé)
- *   UNIMTX_SIGNATURE          nom d'expéditeur à faire valider (facultatif) ; sans lui, expéditeur par défaut
+ *   UNIMTX_SIGNATURE          nom d'expéditeur validé (« OBPMarket ») ; sans lui, expéditeur par défaut
+ *   UNIMTX_TEMPLATE_ID        modèle OTP approuvé, avec la variable {code} ; avec UNIMTX_SIGNATURE, active l'envoi en français
  *   UNIMTX_ENDPOINT           adresse de l'API                                           — défaut https://api.unimtx.com
  *   SMS_DAILY_LIMIT           plafond d'envois par jour, pour borner la dépense          — défaut 300
  *
@@ -140,7 +141,14 @@ export class SmsService {
   sendOtp(phone: string, code: string, ttlMinutes: number): Promise<boolean> {
     if (this.provider === 'budgetsms') return this.callBudget(phone, SmsService.otpText(code, ttlMinutes));
     if (this.provider === 'http') return this.callHttp(phone, SmsService.otpText(code, ttlMinutes), code);
-    return this.call('otp.send', { to: SmsService.normalizePhone(phone), code, ttl: Math.max(1, ttlMinutes) * 60 });
+    const to = SmsService.normalizePhone(phone);
+    const templateId = process.env.UNIMTX_TEMPLATE_ID;
+    const sender = process.env.UNIMTX_SIGNATURE;
+    // Modèle en français et expéditeur validés : envoi par « sms.message.send » avec la variable {code}.
+    if (templateId && sender) {
+      return this.call('sms.message.send', { to, signature: sender, templateId, templateData: { code } });
+    }
+    return this.call('otp.send', { to, code, ttl: Math.max(1, ttlMinutes) * 60 });
   }
 
   /** Texte libre : peut être refusé selon le pays tant qu'aucun modèle n'est enregistré chez le fournisseur. */
