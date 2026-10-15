@@ -13,6 +13,17 @@ décisions attendues. Aucun mot de passe n'y figure : les accès sont transmis s
 | Espace vendeur (sur invitation) | /vendeur |
 | API | https://obpmarket-1.onrender.com (passage prévu sur api.obpmarket.com) |
 
+## Accès et mots de passe
+
+Les accès du personnel sont transmis séparément, avec des **mots de passe provisoires**. C'est à la société de les
+modifier, dès la première connexion :
+
+1. Se connecter sur `/connexion-interne` avec l'adresse e-mail et le mot de passe provisoire reçus.
+2. Ouvrir **Mon compte**, puis **Changer mon mot de passe**, et choisir un mot de passe personnel.
+3. Pour chaque nouvelle personne, l'administrateur crée un compte nommé (menu **Équipe et accès**) plutôt que de partager
+   un accès commun ; il peut aussi désactiver un compte ou réinitialiser un mot de passe.
+4. Les comptes de démonstration ne doivent pas être conservés au lancement : les désactiver depuis **Équipe et accès**.
+
 ## 2. Ce qui est livré
 
 - **Boutique** : catalogue par catégories, fiche produit, panier, commande, retrait au magasin ou livraison à domicile
