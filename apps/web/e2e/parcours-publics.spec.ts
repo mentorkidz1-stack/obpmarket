@@ -182,6 +182,18 @@ test.describe("Protection des pages privées", () => {
     await expect(page).toHaveURL(/connexion/);
   });
 
+  test("l'œil affiche puis masque le mot de passe sur la connexion interne", async ({ page }) => {
+    await page.goto("/connexion-interne");
+    const champ = page.locator("#password");
+    await champ.fill("Secret-Test-2026");
+    await expect(champ).toHaveAttribute("type", "password");
+    await page.getByRole("button", { name: "Afficher le mot de passe" }).click();
+    await expect(champ).toHaveAttribute("type", "text");
+    await expect(champ).toHaveValue("Secret-Test-2026");
+    await page.getByRole("button", { name: "Masquer le mot de passe" }).click();
+    await expect(champ).toHaveAttribute("type", "password");
+  });
+
   test("le back-office renvoie vers la connexion interne", async ({ page }) => {
     await page.goto("/backoffice/immobilier");
     await expect(page).toHaveURL(/connexion-interne/);

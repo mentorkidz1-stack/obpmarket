@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { staffLogin } from "@/lib/api";
 import { useAuth } from "@/components/auth-provider";
 import { Logo } from "@/components/logo";
+import { PasswordInput } from "@/components/password-input";
 
 export default function StaffLoginPage() {
   const router = useRouter();
@@ -56,9 +57,9 @@ export default function StaffLoginPage() {
         <label htmlFor="password" className="text-xs font-semibold text-ink-2">
           Mot de passe
         </label>
-        <input
+        <PasswordInput
           id="password"
-          type="password"
+          autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && handleSubmit()}

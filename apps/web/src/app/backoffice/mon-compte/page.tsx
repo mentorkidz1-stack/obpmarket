@@ -4,6 +4,7 @@ import { useState } from "react";
 import { changeMyPassword } from "@/lib/api";
 import { ALL_STAFF_ROLES, ROLE_LABEL } from "@/lib/staff-nav";
 import { BackofficePage, btnPrimary, inputCls, Notice, type StaffContext } from "@/components/backoffice-page";
+import { PasswordInput } from "@/components/password-input";
 
 function Account({ token, user }: StaffContext) {
   const [current, setCurrent] = useState("");
@@ -40,18 +41,18 @@ function Account({ token, user }: StaffContext) {
 
       <form onSubmit={submit} className="grid gap-3 rounded-2xl border border-line bg-surface p-5">
         <h2 className="font-display text-lg font-bold">Changer mon mot de passe</h2>
-        <label className="grid gap-1 text-xs font-semibold text-ink-2">
-          Mot de passe actuel
-          <input type="password" autoComplete="current-password" className={inputCls} value={current} onChange={(e) => setCurrent(e.target.value)} />
-        </label>
-        <label className="grid gap-1 text-xs font-semibold text-ink-2">
-          Nouveau mot de passe (10 caractères minimum)
-          <input type="password" autoComplete="new-password" className={inputCls} value={next} onChange={(e) => setNext(e.target.value)} />
-        </label>
-        <label className="grid gap-1 text-xs font-semibold text-ink-2">
-          Confirmer le nouveau mot de passe
-          <input type="password" autoComplete="new-password" className={inputCls} value={again} onChange={(e) => setAgain(e.target.value)} />
-        </label>
+        <div className="grid gap-1 text-xs font-semibold text-ink-2">
+          <label htmlFor="pw-current">Mot de passe actuel</label>
+          <PasswordInput id="pw-current" autoComplete="current-password" className={inputCls} value={current} onChange={(e) => setCurrent(e.target.value)} />
+        </div>
+        <div className="grid gap-1 text-xs font-semibold text-ink-2">
+          <label htmlFor="pw-new">Nouveau mot de passe (10 caractères minimum)</label>
+          <PasswordInput id="pw-new" autoComplete="new-password" className={inputCls} value={next} onChange={(e) => setNext(e.target.value)} />
+        </div>
+        <div className="grid gap-1 text-xs font-semibold text-ink-2">
+          <label htmlFor="pw-again">Confirmer le nouveau mot de passe</label>
+          <PasswordInput id="pw-again" autoComplete="new-password" className={inputCls} value={again} onChange={(e) => setAgain(e.target.value)} />
+        </div>
         {mismatch && <Notice kind="error">Les deux mots de passe ne correspondent pas.</Notice>}
         {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
         <button type="submit" disabled={busy || !current || next.length < 10 || next !== again} className={`${btnPrimary} w-fit`}>
