@@ -47,6 +47,10 @@ try {
   console.log('--- Retraits');
   await prisma.walletTransaction.create({ data: { ownerId: userId, amount: 5000, reason: 'Crédit de test' } });
   ok('retrait sans connexion', (await call('POST', '/wallet/withdraw', null, { amount: 2000, method: 'MTN_MOMO', phone: '+22990008888' }))[0], 401);
+  // Un numéro non vérifié ne peut pas retirer d'argent (décision 0022) ; une fois vérifié, les retraits fonctionnent.
+  await prisma.user.update({ where: { id: userId }, data: { phoneVerifiedAt: null } });
+  ok('retrait refusé tant que le numéro n’est pas vérifié', (await call('POST', '/wallet/withdraw', client, { amount: 2000, method: 'MTN_MOMO', phone: '+22990008888' }))[0], 403);
+  await prisma.user.update({ where: { id: userId }, data: { phoneVerifiedAt: new Date() } });
   ok('montant sous le minimum', (await call('POST', '/wallet/withdraw', client, { amount: 500, method: 'MTN_MOMO', phone: '+22990008888' }))[0], 400);
   ok('solde insuffisant', (await call('POST', '/wallet/withdraw', client, { amount: 9000, method: 'MTN_MOMO', phone: '+22990008888' }))[0], 400);
   ok('opérateur invalide', (await call('POST', '/wallet/withdraw', client, { amount: 2000, method: 'PAYPAL', phone: '+22990008888' }))[0], 400);

@@ -232,6 +232,8 @@ export interface AuthUser {
   fullName: string;
   role: string;
   createdAt: string;
+  /** Date à laquelle le numéro a été vérifié (code reçu ou administrateur) ; nul tant qu'il ne l'est pas. */
+  phoneVerifiedAt?: string | null;
 }
 
 export type OtpChannel = "sms" | "whatsapp";
@@ -266,6 +268,56 @@ export async function verifyOtp(phone: string, code: string): Promise<{ accessTo
   });
   if (!res.ok) throw new Error(await readErrorMessage(res, "Code invalide."));
   return res.json();
+}
+
+export interface AuthOptions {
+  passwordLogin: boolean;
+  /** Connexion par code proposée (mode démonstration ou canal réel configuré). */
+  codeLogin: boolean;
+  /** Un code réellement reçu : « mot de passe oublié » et vérification du numéro par code possibles. */
+  realCodes: boolean;
+}
+
+/** Ce que le site peut proposer ; en cas d'échec, on retombe sur la connexion par mot de passe seule. */
+export async function getAuthOptions(): Promise<AuthOptions> {
+  try {
+    const res = await fetch(`${API_URL}/auth/options`, { cache: "no-store" });
+    if (res.ok) return (await res.json()) as AuthOptions;
+  } catch {
+    // API injoignable : on affiche le minimum
+  }
+  return { passwordLogin: true, codeLogin: false, realCodes: false };
+}
+
+type Session = { accessToken: string; user: AuthUser };
+
+async function postAuth(path: string, body: unknown, fallback: string): Promise<Session> {
+  const res = await fetch(`${API_URL}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(await readErrorMessage(res, fallback));
+  return res.json();
+}
+
+/** Numéro tel qu'on l'envoie à l'API : sans espaces, points ni tirets. */
+export const cleanPhone = (phone: string) => phone.replace(/[\s.-]/g, "");
+
+/** Crée un compte client : numéro, nom et mot de passe (le numéro sera vérifié avant un retrait d'argent). */
+export function registerClient(phone: string, fullName: string, password: string) {
+  return postAuth("/auth/register", { phone: cleanPhone(phone), fullName: fullName.trim(), password }, "Création du compte impossible.");
+}
+
+/** Connexion d'un client ou d'un agent de terrain par numéro et mot de passe. */
+export function passwordLogin(phone: string, password: string) {
+  return postAuth("/auth/login", { phone: cleanPhone(phone), password }, "Numéro ou mot de passe incorrect.");
+}
+
+/** « Mot de passe oublié » : le code reçu permet de définir un nouveau mot de passe. */
+export function resetPasswordWithCode(phone: string, code: string, newPassword: string) {
+  return postAuth("/auth/reset-password", { phone: cleanPhone(phone), code, newPassword }, "Réinitialisation impossible.");
+}
+
+/** Vérifie le numéro de la personne connectée avec un code reçu. */
+export function verifyMyPhone(token: string, code: string) {
+  return authJson<{ user: AuthUser }>("/auth/verify-phone", token, "POST", { code });
 }
 
 /** Connexion des rôles internes — docs/decisions/0006-connexion-interne.md. */
@@ -708,6 +760,18 @@ export interface CustomerRow {
   lastLoginAt: string | null;
   ordersCount: number;
   totalSpent: number;
+  phoneVerifiedAt: string | null;
+  hasPassword: boolean;
+}
+
+/** Mot de passe provisoire d'un client (renvoyé une seule fois). */
+export function resetCustomerPassword(token: string, id: string) {
+  return authJson<{ temporaryPassword: string }>(`/admin/customers/${id}/reset-password`, token, "POST", {});
+}
+
+/** Marque le numéro d'un client comme vérifié par l'équipe (nécessaire pour les retraits d'argent). */
+export function verifyCustomerPhone(token: string, id: string) {
+  return authJson<{ id: string; phoneVerifiedAt: string }>(`/admin/customers/${id}/verify-phone`, token, "POST", {});
 }
 
 export function getCustomers(token: string, q?: string) {

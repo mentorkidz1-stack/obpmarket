@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { PageHero } from "@/components/page-hero";
 import { LoadError, PageLoading } from "@/components/page-state";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth-provider";
 import { getMyPayouts, getWallet, requestPayout, type PayoutRecord, type WalletSummary } from "@/lib/api";
@@ -21,7 +22,7 @@ const field = "w-full rounded-xl border border-white/30 bg-white/95 px-3 py-2.5 
 
 export default function WalletPage() {
   const router = useRouter();
-  const { token, ready } = useAuth();
+  const { token, ready, user } = useAuth();
   const moneyText = useMoneyText();
   const [wallet, setWallet] = useState<WalletSummary | null>(null);
   const [payouts, setPayouts] = useState<PayoutRecord[]>([]);
@@ -103,6 +104,14 @@ export default function WalletPage() {
             </p>
           )}
           {done && <p className="mt-3 rounded-lg bg-white/90 px-3 py-2 text-sm text-up">{done}</p>}
+          {user && !user.phoneVerifiedAt && (
+            <p className="mt-3 rounded-lg bg-white/90 px-3 py-2 text-sm text-ink">
+              Votre numéro n&apos;est pas encore vérifié : c&apos;est nécessaire pour retirer de l&apos;argent.{" "}
+              <Link href="/compte/securite" className="font-bold text-brand underline">
+                Vérifier mon numéro
+              </Link>
+            </p>
+          )}
 
           {form ? (
             <div className="mt-4 grid gap-3">

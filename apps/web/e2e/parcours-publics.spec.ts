@@ -176,6 +176,55 @@ test.describe("Pages d'information", () => {
   });
 });
 
+test.describe("Connexion des clients par mot de passe", () => {
+  test("propose la connexion, l'inscription et le mot de passe oublié", async ({ page }) => {
+    await page.goto("/connexion");
+    await expect(page.getByRole("heading", { level: 1, name: "Se connecter" })).toBeVisible();
+    await expect(page.getByLabel("Numéro de téléphone")).toBeVisible();
+    await expect(page.getByLabel("Mot de passe", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Se connecter" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Mot de passe oublié ?" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Créer mon compte" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Créer mon compte" })).toBeVisible();
+    await expect(page.getByLabel("Nom complet")).toBeVisible();
+    // Le bouton reste inactif tant que le mot de passe fait moins de 8 caractères.
+    await page.getByLabel("Nom complet").fill("Essai Navigateur");
+    await page.getByLabel("Numéro de téléphone").fill("+22990000001");
+    await page.getByLabel("Mot de passe", { exact: true }).fill("court");
+    await expect(page.getByRole("button", { name: "Créer mon compte" })).toBeDisabled();
+    await page.getByRole("button", { name: "Afficher le mot de passe" }).click();
+    await expect(page.getByLabel("Mot de passe", { exact: true })).toHaveAttribute("type", "text");
+  });
+
+  test("un mauvais mot de passe donne un message clair, sans dire si le numéro existe", async ({ page }) => {
+    await page.goto("/connexion");
+    await page.getByLabel("Numéro de téléphone").fill("+22990000002");
+    await page.getByLabel("Mot de passe", { exact: true }).fill("mauvais-mot-de-passe");
+    await page.getByRole("button", { name: "Se connecter" }).click();
+    await expect(page.getByText("Numéro ou mot de passe incorrect.")).toBeVisible({ timeout: 20_000 });
+  });
+
+  test("« mot de passe oublié » explique quoi faire", async ({ page }) => {
+    await page.goto("/connexion");
+    await page.getByRole("button", { name: "Mot de passe oublié ?" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Mot de passe oublié" })).toBeVisible();
+    await expect(page.getByText(/code|contactez OBP Market/i).first()).toBeVisible();
+  });
+
+  test("la page Sécurité renvoie vers la connexion quand on n'est pas connecté", async ({ page }) => {
+    await page.goto("/compte/securite");
+    await expect(page).toHaveURL(/connexion/);
+  });
+
+  test("l'espace des agents de terrain demande le numéro et le mot de passe", async ({ page }) => {
+    await page.goto("/agent");
+    await expect(page.getByRole("heading", { name: "Relevé de prix" })).toBeVisible();
+    await expect(page.getByLabel("Numéro de téléphone")).toBeVisible();
+    await expect(page.getByLabel("Mot de passe", { exact: true })).toBeVisible();
+  });
+});
+
 test.describe("Protection des pages privées", () => {
   test("les commandes renvoient vers la connexion", async ({ page }) => {
     await page.goto("/commandes");

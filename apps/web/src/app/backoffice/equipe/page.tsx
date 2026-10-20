@@ -107,7 +107,11 @@ function Team({ token, user }: StaffContext) {
               <input type="email" className={inputCls} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
             </label>
           </div>
-          <p className="text-xs text-ink-2">{form.role === "AGENT" ? "L'agent de terrain se connecte avec son numéro et un code reçu." : "Un mot de passe provisoire sera généré et affiché une seule fois."}</p>
+          <p className="text-xs text-ink-2">
+            {form.role === "AGENT"
+              ? "L'agent de terrain se connecte avec son numéro et un mot de passe provisoire, généré et affiché une seule fois."
+              : "Un mot de passe provisoire sera généré et affiché une seule fois."}
+          </p>
           <div className="flex gap-2">
             <button type="button" disabled={busy || !form.fullName.trim() || form.phone.trim().length < 8 || (form.role !== "AGENT" && !form.email.trim())} onClick={create} className={btnPrimary}>
               Créer le compte
@@ -167,11 +171,9 @@ function Team({ token, user }: StaffContext) {
                     <td className="px-3 py-2 text-xs text-ink-2">{m.role === "AGENT" ? m.phone : (m.email ?? "—")}</td>
                     <td className="px-3 py-2 text-xs text-ink-2">{m.lastLoginAt ? new Date(m.lastLoginAt).toLocaleString("fr-FR") : "jamais"}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-right text-xs font-bold">
-                      {m.role !== "AGENT" && (
-                        <button type="button" disabled={busy} className="mr-3 text-brand" onClick={() => reset(m)}>
-                          Réinitialiser le mot de passe
-                        </button>
-                      )}
+                      <button type="button" disabled={busy} className="mr-3 text-brand" onClick={() => reset(m)}>
+                        Réinitialiser le mot de passe
+                      </button>
                       {!me && (
                         <button type="button" disabled={busy} className={m.disabled ? "text-brand" : "text-down"} onClick={() => run(() => updateStaff(token, m.id, { disabled: !m.disabled }), m.disabled ? "Compte réactivé." : "Compte désactivé.")}>
                           {m.disabled ? "Réactiver" : "Désactiver"}

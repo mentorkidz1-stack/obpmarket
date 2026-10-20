@@ -1,7 +1,7 @@
 # Guide du back-office OBP Market
 
 Connexion du personnel : `/connexion-interne` (e-mail + mot de passe).
-Agents de terrain : `/agent` (numéro de téléphone + code reçu).
+Agents de terrain : `/agent` (numéro de téléphone + mot de passe provisoire remis par l'administrateur).
 Chaque personne change son mot de passe provisoire dans **Mon compte**.
 
 ## Que fait chaque écran ?
@@ -22,7 +22,9 @@ Chaque personne change son mot de passe provisoire dans **Mon compte**.
   « Remise au client » en saisissant le code à 6 chiffres que le client donne au livreur.
 - **Retraits à verser** : demandes de retrait des vendeurs. Envoyez l'argent par Mobile Money au numéro indiqué,
   puis cliquez « J'ai versé les fonds » avec la référence ; ou refusez avec un motif (le montant est recrédité).
-- **Demandes de liquidité**, **Clients** (export CSV, désactivation par l'administrateur).
+- **Demandes de liquidité**, **Clients** : export CSV, numéro vérifié ou non, désactivation et **réinitialisation du mot de passe**
+  (administrateur). Un client qui a oublié son mot de passe en reçoit un provisoire. Avant son premier retrait d'argent, son numéro
+  doit être **vérifié** : bouton « Marquer le numéro vérifié », après l'avoir appelé.
 - **Invitations vendeurs** : le compte vendeur ne s'ouvre que sur invitation. Créez une invitation (mémo, et téléphone si
   vous voulez la réserver à un numéro), puis envoyez le lien en message direct avec « Envoyer par WhatsApp » ou
   « Copier le lien ». Le lien est à usage unique et expire ; vous pouvez l'annuler tant qu'il n'est pas utilisé.

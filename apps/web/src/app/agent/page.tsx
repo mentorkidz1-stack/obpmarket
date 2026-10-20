@@ -4,43 +4,29 @@ import { useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { Logo } from "@/components/logo";
 import { PageLoading } from "@/components/page-state";
-import { requestOtp, verifyOtp } from "@/lib/api";
+import { PasswordInput } from "@/components/password-input";
+import { cleanPhone, passwordLogin } from "@/lib/api";
 import { FieldApp } from "./field-app";
 
 const FIELD_ROLES = ["AGENT", "GESTIONNAIRE_PRIX", "ADMIN"];
 const field = "w-full rounded-xl border border-line bg-surface px-3 py-3 text-lg outline-none focus:border-brand";
 
-/** Connexion de l'agent de terrain : numéro de téléphone puis code, comme pour un client. */
+/** Connexion de l'agent de terrain : numéro de téléphone et mot de passe (donné par l'équipe OBP à la création du compte). */
 function AgentLogin() {
   const { setSession } = useAuth();
-  const [step, setStep] = useState<"phone" | "code">("phone");
   const [phone, setPhone] = useState("+229");
-  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function sendCode() {
+  async function login() {
     setBusy(true);
     setError(null);
     try {
-      const res = await requestOtp(phone);
-      if (res.devCode) setCode(res.devCode);
-      setStep("code");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Échec de l'envoi du code.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function verify() {
-    setBusy(true);
-    setError(null);
-    try {
-      const { accessToken, user } = await verifyOtp(phone, code);
+      const { accessToken, user } = await passwordLogin(phone, password);
       setSession(accessToken, user);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Code invalide.");
+      setError(err instanceof Error ? err.message : "Connexion impossible.");
     } finally {
       setBusy(false);
     }
@@ -51,33 +37,33 @@ function AgentLogin() {
       <div>
         <Logo markClassName="size-11" textClassName="text-xl" />
         <h1 className="mt-5 font-display text-2xl font-extrabold">Relevé de prix</h1>
-        <p className="mt-1 text-sm text-ink-2">Espace des agents de terrain. Connectez-vous avec votre numéro.</p>
+        <p className="mt-1 text-sm text-ink-2">Espace des agents de terrain. Connectez-vous avec votre numéro et votre mot de passe.</p>
       </div>
       {error && <p className="rounded-xl border border-down/30 bg-down/10 px-3 py-2 text-sm text-down">{error}</p>}
-      {step === "phone" ? (
-        <>
-          <label className="grid gap-1.5 text-xs font-semibold text-ink-2">
+      <form
+        className="grid gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (cleanPhone(phone).length >= 8 && password) login();
+        }}
+      >
+        <div className="grid gap-1.5">
+          <label htmlFor="agent-phone" className="text-xs font-semibold text-ink-2">
             Numéro de téléphone
-            <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className={field} />
           </label>
-          <button type="button" disabled={busy || phone.trim().length < 8} onClick={sendCode} className="rounded-xl bg-brand py-3.5 font-bold text-on-brand disabled:opacity-60">
-            {busy ? "Envoi…" : "Recevoir le code"}
-          </button>
-        </>
-      ) : (
-        <>
-          <label className="grid gap-1.5 text-xs font-semibold text-ink-2">
-            Code à 6 chiffres
-            <input inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} className={`${field} text-center font-mono text-2xl tracking-[0.3em]`} />
+          <input id="agent-phone" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className={field} />
+        </div>
+        <div className="grid gap-1.5">
+          <label htmlFor="agent-password" className="text-xs font-semibold text-ink-2">
+            Mot de passe
           </label>
-          <button type="button" disabled={busy || code.length !== 6} onClick={verify} className="rounded-xl bg-brand py-3.5 font-bold text-on-brand disabled:opacity-60">
-            {busy ? "Vérification…" : "Valider"}
-          </button>
-          <button type="button" onClick={() => setStep("phone")} className="text-xs text-ink-2 underline">
-            Changer de numéro
-          </button>
-        </>
-      )}
+          <PasswordInput id="agent-password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className={field} />
+        </div>
+        <button type="submit" disabled={busy || cleanPhone(phone).length < 8 || !password} className="rounded-xl bg-brand py-3.5 font-bold text-on-brand disabled:opacity-60">
+          {busy ? "Connexion…" : "Se connecter"}
+        </button>
+        <p className="text-center text-xs text-ink-2">Mot de passe oublié ? Demandez-en un nouveau à l&apos;équipe OBP Market.</p>
+      </form>
     </main>
   );
 }

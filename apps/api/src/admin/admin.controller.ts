@@ -75,6 +75,19 @@ export class AdminController {
     return this.staff.setCustomerDisabled(id, dto.disabled, req);
   }
 
+  /** Mot de passe provisoire pour un client qui a oublié le sien : réservé aux administrateurs (accès à un portefeuille). */
+  @Post('customers/:id/reset-password')
+  @Roles(Role.ADMIN)
+  resetCustomerPassword(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    return this.staff.resetCustomerPassword(id, req);
+  }
+
+  @Post('customers/:id/verify-phone')
+  @Roles(Role.ADMIN, Role.GESTIONNAIRE_LIQUIDITE)
+  verifyCustomerPhone(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    return this.staff.verifyCustomerPhone(id, req);
+  }
+
   // ---- Journal d'activité ----
 
   @Get('audit')

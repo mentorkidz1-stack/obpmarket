@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PayoutStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -44,6 +44,12 @@ export class WalletService {
   async requestPayout(ownerId: string, dto: WithdrawDto) {
     if (dto.amount < MIN_PAYOUT) throw new BadRequestException(`Le montant minimum d'un retrait est de ${MIN_PAYOUT} F.`);
     const amount = Math.round(dto.amount);
+
+    // Retirer de l'argent exige un numéro prouvé : sans code (connexion par mot de passe), un administrateur peut le vérifier.
+    const owner = await this.prisma.user.findUnique({ where: { id: ownerId }, select: { phoneVerifiedAt: true } });
+    if (!owner?.phoneVerifiedAt) {
+      throw new ForbiddenException('Pour retirer de l’argent, votre numéro de téléphone doit d’abord être vérifié. Faites-le depuis « Mon compte », ou contactez OBP Market.');
+    }
 
     const request = await this.prisma.$transaction(
       async (tx) => {
