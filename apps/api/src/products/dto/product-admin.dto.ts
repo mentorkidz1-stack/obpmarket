@@ -1,4 +1,4 @@
-import { IsBoolean, IsInt, IsNumber, IsOptional, IsString, Length, Max, Min, ValidateIf } from 'class-validator';
+import { IsBoolean, IsInt, IsNumber, IsOptional, IsString, Length, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 
 export class UpdateProductDto {
   @IsOptional() @IsString() @Length(2, 120) name?: string;
@@ -13,6 +13,12 @@ export class UpdateProductDto {
   @Min(0)
   @Max(100)
   vatRate?: number | null;
+  /** Texte de présentation (1 000 caractères au plus) ; null ou vide = pas de description. */
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsString()
+  @MaxLength(1000, { message: 'La description ne peut pas dépasser 1 000 caractères.' })
+  description?: string | null;
 }
 
 /** Réapprovisionnement ou correction du stock au magasin : un nouveau total, avec le motif. */

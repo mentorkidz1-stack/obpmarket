@@ -10,7 +10,8 @@ Chaque personne change son mot de passe provisoire dans **Mon compte**.
   14 jours, stock faible, prix à actualiser, produits les plus vendus.
 - **Relevés à valider** : relevés écartés par le contrôle automatique (écart de prix, hors zone, sans GPS).
 - **Marchés et agents** : créer un marché (coordonnées + rayon), affecter ou retirer des agents.
-- **Catalogue** : produits (nom, catégorie, unité, périssable, géré en stock) et catégories.
+- **Catalogue** : produits (nom, catégorie, unité, périssable, géré en stock, **description** de 1 000 caractères au plus affichée
+  sur la fiche du produit et dans l'aperçu Google) et catégories.
 - **Photos des produits** : images affichées dans la boutique.
 - **Commandes** : recherche, filtre par statut, détail, export CSV pour Excel.
 - **Paiements à vérifier** : confirmer ou rejeter un paiement Mobile Money déclaré.

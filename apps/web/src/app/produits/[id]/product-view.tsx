@@ -216,6 +216,9 @@ export function ProductView({
             </div>
           </div>
           <p className="mt-1 text-sm text-ink-2">{product.unitLabel}</p>
+          {product.description?.trim() && (
+            <p className="mt-3 max-w-prose whitespace-pre-line text-sm leading-relaxed text-ink-2">{product.description.trim()}</p>
+          )}
 
           {latest ? (
             <div className="mt-5 border-y border-line py-5">

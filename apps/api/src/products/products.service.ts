@@ -47,7 +47,9 @@ export class ProductsService {
   // ---- Produits ----
 
   async create(dto: CreateProductDto, actor?: AuditActor) {
-    const product = await this.prisma.product.create({ data: { ...dto, name: dto.name.trim(), unitLabel: dto.unitLabel.trim() } });
+    const product = await this.prisma.product.create({
+      data: { ...dto, name: dto.name.trim(), unitLabel: dto.unitLabel.trim(), description: dto.description?.trim() || null },
+    });
     await this.audit.log(actor ?? null, 'Produit créé', `Produit ${product.name} (${product.unitLabel})`);
     return product;
   }
@@ -73,7 +75,8 @@ export class ProductsService {
     const before = await this.findOne(id);
     const product = await this.prisma.product.update({
       where: { id },
-      data: { ...dto, name: dto.name?.trim(), unitLabel: dto.unitLabel?.trim() },
+      // Une description vide ou composée d'espaces efface la description.
+      data: { ...dto, name: dto.name?.trim(), unitLabel: dto.unitLabel?.trim(), description: dto.description === undefined ? undefined : dto.description?.trim() || null },
       include: { category: true },
     });
     await this.audit.log(actor, 'Produit modifié', `Produit ${before.name}`, Object.keys(dto).join(', '));

@@ -26,7 +26,10 @@ export async function generateMetadata(props: PageProps<"/produits/[id]">): Prom
   const photo = parseProductPhotos(product)[0];
   return {
     title: product.name,
-    description: `${product.name} (${product.unitLabel}) à prix accessible chez OBP Market, avec retrait au magasin ou livraison au Bénin.`,
+    // La description écrite par l'équipe sert d'aperçu sur Google et dans les partages ; sinon, un texte générique.
+    description:
+      product.description?.trim().replace(/\s+/g, " ").slice(0, 160) ||
+      `${product.name} (${product.unitLabel}) à prix accessible chez OBP Market, avec retrait au magasin ou livraison au Bénin.`,
     openGraph: photo && !photo.startsWith("data:") ? { images: [photo] } : undefined,
   };
 }
@@ -57,7 +60,7 @@ export default async function ProductPage(props: PageProps<"/produits/[id]">) {
     "@context": "https://schema.org",
     "@type": "Product",
     name: product.name,
-    description: `${product.name} (${product.unitLabel}) vendu par OBP Market au Bénin.`,
+    description: product.description?.trim() || `${product.name} (${product.unitLabel}) vendu par OBP Market au Bénin.`,
     category: product.category.name,
     image: photos,
     brand: { "@type": "Brand", name: SITE.name },

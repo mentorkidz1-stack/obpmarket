@@ -1,4 +1,4 @@
-import { IsBoolean, IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsBoolean, IsNumber, IsOptional, IsString, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 
 export class CreateProductDto {
   @IsString()
@@ -25,4 +25,11 @@ export class CreateProductDto {
   @Min(0)
   @Max(100)
   vatRate?: number;
+
+  /** Texte de présentation du produit, affiché sur sa fiche (1 000 caractères au plus). */
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsString()
+  @MaxLength(1000, { message: 'La description ne peut pas dépasser 1 000 caractères.' })
+  description?: string | null;
 }

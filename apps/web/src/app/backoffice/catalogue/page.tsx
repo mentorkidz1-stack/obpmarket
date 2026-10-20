@@ -16,7 +16,8 @@ import {
 } from "@/lib/api";
 import { BackofficePage, btnGhost, btnPrimary, Empty, inputCls, Notice, type StaffContext } from "@/components/backoffice-page";
 
-const EMPTY: ProductInput = { name: "", categoryId: "", unitLabel: "kg", isPerishable: false, isStockable: false, vatRate: null };
+const EMPTY: ProductInput = { name: "", categoryId: "", unitLabel: "kg", isPerishable: false, isStockable: false, vatRate: null, description: "" };
+const DESCRIPTION_MAX = 1000;
 
 function Catalogue({ token, user }: StaffContext) {
   const [products, setProducts] = useState<Product[] | null>(null);
@@ -57,7 +58,7 @@ function Catalogue({ token, user }: StaffContext) {
 
   function startEdit(p: Product | null) {
     setEditing(p ? p.id : "new");
-    setForm(p ? { name: p.name, categoryId: p.categoryId, unitLabel: p.unitLabel, isPerishable: p.isPerishable, isStockable: p.isStockable, vatRate: p.vatRate ?? null } : { ...EMPTY, categoryId: categories[0]?.id ?? "" });
+    setForm(p ? { name: p.name, categoryId: p.categoryId, unitLabel: p.unitLabel, isPerishable: p.isPerishable, isStockable: p.isStockable, vatRate: p.vatRate ?? null, description: p.description ?? "" } : { ...EMPTY, categoryId: categories[0]?.id ?? "" });
     setMsg(null);
   }
 
@@ -123,6 +124,20 @@ function Catalogue({ token, user }: StaffContext) {
               </label>
             )}
           </div>
+          <label className="grid gap-1 text-xs font-semibold text-ink-2">
+            Description (affichée sur la fiche du produit)
+            <textarea
+              className={`${inputCls} min-h-28 resize-y font-normal`}
+              rows={4}
+              maxLength={DESCRIPTION_MAX}
+              placeholder="Ex. Soja en grains, trié et séché. Idéal pour la farine et l'alimentation animale. Conservation au sec."
+              value={form.description ?? ""}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+            />
+            <span className="text-[11px] font-normal text-ink-2">
+              {(form.description ?? "").length} / {DESCRIPTION_MAX} caractères · facultative
+            </span>
+          </label>
           <div className="flex flex-wrap gap-5 text-sm">
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={form.isPerishable} onChange={(e) => setForm({ ...form, isPerishable: e.target.checked })} />

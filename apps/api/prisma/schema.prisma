@@ -323,6 +323,8 @@ model Product {
   photos       String   @default("[]")
   /// Taux de TVA propre au produit, en % : nul = taux par défaut des réglages ; 0 = produit exonéré (non taxé).
   vatRate      Float?
+  /// Texte de présentation affiché sur la fiche produit (1 000 caractères au plus) ; nul = pas de description.
+  description  String?
   createdAt    DateTime @default(now())
 
   category        Category         @relation(fields: [categoryId], references: [id])

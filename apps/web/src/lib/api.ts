@@ -18,6 +18,8 @@ export interface Product {
   photos: string;
   /** Taux de TVA propre au produit en % : null = taux par défaut, 0 = exonéré. */
   vatRate?: number | null;
+  /** Texte de présentation affiché sur la fiche produit ; null = aucune. */
+  description?: string | null;
 }
 
 /** Réglages publics : TVA et frais de stockage (la majoration est déjà incluse dans les prix). */
@@ -608,6 +610,8 @@ export interface ProductInput {
   isStockable: boolean;
   /** TVA du produit en % : absent ou null = taux par défaut ; 0 = exonéré. */
   vatRate?: number | null;
+  /** Texte de présentation (1 000 caractères au plus) ; vide = aucune description. */
+  description?: string | null;
 }
 
 export function createProduct(token: string, data: ProductInput) {
