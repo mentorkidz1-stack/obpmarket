@@ -97,16 +97,16 @@ export class OrdersController {
     return this.orders.findOneForClient(req.userId!, id);
   }
 
-  /** Crée une session de paiement Nyole et renvoie l'URL vers laquelle rediriger le client. */
+  /** Crée une transaction FedaPay et renvoie l'adresse de la page de paiement. */
   @Post(':id/pay-online')
   payOnline(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
-    return this.orders.createNyoleSession(req.userId!, id);
+    return this.orders.createOnlinePayment(req.userId!, id);
   }
 
-  /** Filet de sécurité si le webhook Nyole n'est jamais arrivé — vérifie le statut directement. */
+  /** Filet de sécurité si le webhook FedaPay n'est pas encore arrivé : relit la transaction chez FedaPay. */
   @Post(':id/reconcile-payment')
   reconcilePayment(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
-    return this.orders.reconcileNyoleSession(req.userId!, id);
+    return this.orders.reconcileOnlinePayment(req.userId!, id);
   }
 
   /** Flux de secours : le client déclare avoir envoyé l'argent et indique la référence reçue par SMS. */

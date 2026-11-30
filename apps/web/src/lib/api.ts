@@ -670,7 +670,7 @@ export interface AdminOrder {
   totalAmount: number;
   createdAt: string;
   paidAt: string | null;
-  paymentProvider: "MANUEL" | "NYOLE" | null;
+  paymentProvider: "MANUEL" | "NYOLE" | "FEDAPAY" | null;
   paymentMethod: PaymentMethod | null;
   paymentReference: string | null;
   rejectionReason: string | null;

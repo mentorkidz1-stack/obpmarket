@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
   DeliveryMode,
   DeliveryStatus,
@@ -19,7 +19,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { AuditService } from '../audit/audit.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { StorageFeesService } from '../stock/storage-fees.service.js';
-import { NyoleService, type NyoleWebhookEvent } from '../nyole/nyole.service.js';
+import { FedapayService, FEDAPAY_PAID_STATUSES } from '../fedapay/fedapay.service.js';
 import type { CreateOrderDto } from './dto/create-order.dto.js';
 import type { SubmitPaymentReferenceDto } from './dto/submit-payment-reference.dto.js';
 
@@ -47,10 +47,12 @@ const WEB_BASE_URL = process.env.WEB_BASE_URL ?? 'http://localhost:3000';
 
 @Injectable()
 export class OrdersService {
+  private readonly logger = new Logger(OrdersService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly referencePrices: ReferencePricesService,
-    private readonly nyole: NyoleService,
+    private readonly fedapay: FedapayService,
     private readonly notifications: NotificationsService,
     private readonly audit: AuditService,
     private readonly settings: SettingsService,
@@ -342,80 +344,89 @@ export class OrdersService {
   }
 
   /**
-   * Crée une session de paiement hébergée Nyole (docs/decisions/0008-nyole.md) et
-   * renvoie l'URL vers laquelle rediriger le client. La commande reste EN_ATTENTE_PAIEMENT
-   * jusqu'à la confirmation automatique par webhook (ou le passage au flux manuel).
+   * Crée une transaction FedaPay (docs/decisions/0024-fedapay.md) et renvoie l'adresse de la page de paiement
+   * hébergée. La commande reste EN_ATTENTE_PAIEMENT jusqu'à la confirmation (webhook ou vérification au retour).
    */
-  async createNyoleSession(clientId: string, orderId: string) {
+  async createOnlinePayment(clientId: string, orderId: string) {
     const order = await this.prisma.order.findUnique({ where: { id: orderId } });
     if (!order) throw new NotFoundException('Commande introuvable.');
     if (order.clientId !== clientId) throw new ForbiddenException('Cette commande ne vous appartient pas.');
     if (order.status !== OrderStatus.EN_ATTENTE_PAIEMENT) {
       throw new BadRequestException('Cette commande a déjà été traitée.');
     }
+    if (!this.fedapay.configured) {
+      throw new BadRequestException('Le paiement en ligne est momentanément indisponible. Utilisez le paiement Mobile Money manuel.');
+    }
 
-    const client = await this.prisma.user.findUniqueOrThrow({ where: { id: clientId } });
-
-    const session = await this.nyole.createCheckoutSession({
-      amount: order.totalAmount,
-      orderId: order.id,
-      customerName: client.fullName,
-      customerPhone: client.phone,
-      description: `Commande OBP Market #${order.id.slice(0, 8)}`,
-      successUrl: `${WEB_BASE_URL}/commandes/${order.id}?paiement=succes`,
-      cancelUrl: `${WEB_BASE_URL}/commandes/${order.id}/paiement?paiement=annule`,
-    });
+    let payment: { transactionId: number; url: string };
+    try {
+      payment = await this.fedapay.createPayment({
+        amount: order.totalAmount,
+        orderId: order.id,
+        description: `Commande OBP Market #${order.id.slice(0, 8)}`,
+        callbackUrl: `${WEB_BASE_URL}/commandes/${order.id}?paiement=succes`,
+      });
+    } catch (err) {
+      this.logger.error(`Paiement FedaPay impossible pour ${order.id} : ${(err as Error).message}`);
+      throw new BadRequestException('Le paiement en ligne est momentanément indisponible. Réessayez dans un instant ou utilisez le paiement Mobile Money manuel.');
+    }
 
     await this.prisma.order.update({
       where: { id: orderId },
-      data: { paymentProvider: 'NYOLE', nyoleSessionId: session.id },
+      data: { paymentProvider: 'FEDAPAY', fedapayTransactionId: payment.transactionId },
     });
 
-    return { url: session.url };
+    return { url: payment.url };
   }
 
   /**
-   * Interroge directement le statut de la session Nyole — filet de sécurité si le
-   * webhook n'est jamais arrivé (serveur local sans URL publique, livraison manquée…),
-   * recommandé par la doc Nyole elle-même. Appelé au retour du client sur success_url.
+   * Filet de sécurité si le webhook n'est pas (encore) arrivé : relit la transaction chez FedaPay.
+   * Appelé par la page de la commande au retour du client.
    */
-  async reconcileNyoleSession(clientId: string, orderId: string) {
+  async reconcileOnlinePayment(clientId: string, orderId: string) {
     const order = await this.prisma.order.findUnique({ where: { id: orderId } });
     if (!order) throw new NotFoundException('Commande introuvable.');
     if (order.clientId !== clientId) throw new ForbiddenException('Cette commande ne vous appartient pas.');
 
-    if (order.paymentProvider === 'NYOLE' && order.nyoleSessionId && order.status === OrderStatus.EN_ATTENTE_PAIEMENT) {
-      const remote = await this.nyole.getSessionStatus(order.nyoleSessionId);
-      if (remote.paid) {
-        await this.confirmPayment(null, orderId);
-      } else if (remote.status === 'FAILED' || remote.status === 'CANCELLED') {
-        await this.rejectPayment(null, orderId, `Paiement Nyole : ${remote.status.toLowerCase()}.`);
-      }
+    if (order.paymentProvider === 'FEDAPAY' && order.fedapayTransactionId && order.status === OrderStatus.EN_ATTENTE_PAIEMENT) {
+      await this.syncFedapayTransaction(order.fedapayTransactionId).catch((err: Error) =>
+        this.logger.warn(`Vérification FedaPay ${order.fedapayTransactionId} : ${err.message}`),
+      );
     }
 
     return this.prisma.order.findUniqueOrThrow({ where: { id: orderId }, include: WITH_PRODUCT });
   }
 
   /**
-   * Traite un événement webhook Nyole déjà authentifié (signature vérifiée par
-   * NyoleWebhookController). Idempotent : un même événement peut arriver plusieurs fois.
+   * Relit une transaction chez FedaPay (seule source qui fait foi) et confirme la commande liée si elle est payée
+   * et que le montant est le bon. Idempotent : FedaPay renvoie un même webhook jusqu'à 9 fois.
+   * Un refus ou une annulation ne ferme pas la commande : chez FedaPay ces statuts ne sont pas définitifs et
+   * le client peut réessayer.
    */
-  async handleNyoleWebhookEvent(event: NyoleWebhookEvent) {
-    const orderId = event.data.metadata?.order_id;
+  async syncFedapayTransaction(transactionId: number) {
+    const tx = await this.fedapay.getTransaction(transactionId);
+    const orderId = typeof tx.custom_metadata?.order_id === 'string' ? tx.custom_metadata.order_id : null;
     if (!orderId) return;
 
     const order = await this.prisma.order.findUnique({ where: { id: orderId } });
-    if (!order || order.paymentProvider !== 'NYOLE') return;
-    if (order.status === OrderStatus.PAYEE || order.status === OrderStatus.ANNULEE) return;
+    if (!order || order.status !== OrderStatus.EN_ATTENTE_PAIEMENT) return;
+    if (!FEDAPAY_PAID_STATUSES.has(tx.status)) return;
 
-    if (event.event === 'payment.completed' && event.data.status === 'SUCCESS') {
-      await this.confirmPayment(null, orderId);
-    } else if (event.event === 'payment.failed' || event.event === 'payment.cancelled') {
-      await this.rejectPayment(null, orderId, `Paiement Nyole : ${event.data.status.toLowerCase()}.`);
+    if (Math.round(tx.amount) < Math.round(order.totalAmount)) {
+      this.logger.error(`FedaPay ${tx.id} : ${tx.amount} F payés pour une commande de ${order.totalAmount} F (${order.id}). Non confirmée.`);
+      await this.audit.log(null, 'Paiement FedaPay incomplet', `Commande ${order.id.slice(0, 8)}`, `${tx.amount} F reçus sur ${Math.round(order.totalAmount)} F (transaction ${tx.id})`);
+      return;
     }
-    // payment.updated (ex. REFUNDED) : pas de traitement automatique — un remboursement
-    // après vente déjà réglée demande une reprise manuelle (stock, crédits déjà versés),
-    // voir docs/decisions/0008-nyole.md.
+
+    if (order.paymentProvider !== 'FEDAPAY' || order.fedapayTransactionId !== tx.id) {
+      await this.prisma.order.update({ where: { id: order.id }, data: { paymentProvider: 'FEDAPAY', fedapayTransactionId: tx.id } });
+    }
+    try {
+      await this.confirmPayment(null, order.id);
+    } catch (err) {
+      // Déjà confirmée entre-temps (webhook et retour du client simultanés) : rien à faire.
+      if (!(err instanceof ConflictException)) throw err;
+    }
   }
 
   /** File d'attente du back-office — paiements déclarés par les clients à vérifier manuellement. */
@@ -428,7 +439,7 @@ export class OrdersService {
   }
 
   /**
-   * Le paiement est confirmé — soit automatiquement par le webhook Nyole (actorId nul),
+   * Le paiement est confirmé — soit automatiquement via FedaPay (actorId nul),
    * soit par un gestionnaire qui a retrouvé le dépôt manuel sur son compte Mobile Money.
    * C'est ici, et seulement ici, que les vendeurs (revente/vendeurs partenaires) sont
    * crédités et que le bon de retrait / dépôt est généré — jamais avant, pour ne pas
@@ -463,6 +474,19 @@ export class OrdersService {
     }
 
     await this.prisma.$transaction(async (tx) => {
+      // Réservation atomique de la commande : si deux confirmations arrivent en même temps (webhook répété, retour du
+      // client, clic d'un gestionnaire), une seule passe ici — sinon les vendeurs seraient crédités deux fois.
+      const claimed = await tx.order.updateMany({
+        where: { id: orderId, status: { in: [OrderStatus.EN_VERIFICATION, OrderStatus.EN_ATTENTE_PAIEMENT] } },
+        data: {
+          status: OrderStatus.PAYEE,
+          paidAt: new Date(),
+          confirmedById: actorId,
+          ...(delivered ? { deliveryStatus: DeliveryStatus.A_PREPARER } : {}),
+        },
+      });
+      if (claimed.count === 0) throw new ConflictException('Cette commande a déjà été traitée.');
+
       // En livraison, un seul code couvre toute la commande : le client le donne au livreur à la remise.
       const sharedCode = delivered ? await uniqueWithdrawalCode(tx) : null;
 
@@ -549,16 +573,6 @@ export class OrdersService {
           });
         }
       }
-
-      await tx.order.update({
-        where: { id: orderId },
-        data: {
-          status: OrderStatus.PAYEE,
-          paidAt: new Date(),
-          confirmedById: actorId,
-          ...(delivered ? { deliveryStatus: DeliveryStatus.A_PREPARER } : {}),
-        },
-      });
     });
 
     await this.audit.log(await this.actorFor(actorId), 'Paiement confirmé', `Commande ${orderId.slice(0, 8)}`, `${Math.round(order.totalAmount).toLocaleString('fr-FR')} F${actorId ? '' : ' (automatique, passerelle)'}`);
@@ -591,6 +605,13 @@ export class OrdersService {
     }
 
     await this.prisma.$transaction(async (tx) => {
+      // Même réservation atomique que confirmPayment : un refus et une confirmation simultanés ne passent pas tous les deux.
+      const claimed = await tx.order.updateMany({
+        where: { id: orderId, status: { in: [OrderStatus.EN_VERIFICATION, OrderStatus.EN_ATTENTE_PAIEMENT] } },
+        data: { status: OrderStatus.ANNULEE, confirmedById: actorId, rejectionReason: reason ?? null },
+      });
+      if (claimed.count === 0) throw new ConflictException('Cette commande a déjà été réglée ou annulée.');
+
       for (const item of order.items) {
         for (const fill of item.fills) {
           if (fill.releasedAt || fill.settledAt) continue;
@@ -619,15 +640,6 @@ export class OrdersService {
           await tx.orderFill.update({ where: { id: fill.id }, data: { releasedAt: new Date() } });
         }
       }
-
-      await tx.order.update({
-        where: { id: orderId },
-        data: {
-          status: OrderStatus.ANNULEE,
-          confirmedById: actorId,
-          rejectionReason: reason ?? null,
-        },
-      });
     });
 
     await this.audit.log(await this.actorFor(actorId), 'Paiement rejeté', `Commande ${orderId.slice(0, 8)}`, reason ?? undefined);

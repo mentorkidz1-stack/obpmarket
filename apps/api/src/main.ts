@@ -11,7 +11,7 @@ import { PrismaExceptionFilter } from './common/prisma-exception.filter.js';
 async function bootstrap() {
   // bodyParser: false + notre propre json() : la limite par défaut (~100kb) est trop
   // basse pour des photos en data URI (jusqu'à 6 par produit) — on la relève, tout en
-  // gardant la capture de req.rawBody nécessaire à la vérification des webhooks Nyole.
+  // gardant la capture de req.rawBody nécessaire à la vérification des webhooks FedaPay.
   const app = await NestFactory.create(AppModule, { rawBody: true, bodyParser: false });
   // Compresse les réponses JSON (listes de produits, prix…) : 5 à 10 fois moins d'octets à transférer.
   app.use(compression());

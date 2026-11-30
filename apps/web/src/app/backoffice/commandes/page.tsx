@@ -145,7 +145,7 @@ function Orders({ token }: StaffContext) {
               )}
               <dt className="text-ink-2">Paiement</dt>
               <dd>
-                {detail.paymentProvider === "NYOLE" ? "Nyole" : detail.paymentMethod ? `${METHOD[detail.paymentMethod]} · réf. ${detail.paymentReference ?? "—"}` : "—"}
+                {detail.paymentProvider === "FEDAPAY" ? "FedaPay" : detail.paymentProvider === "NYOLE" ? "Nyole" : detail.paymentMethod ? `${METHOD[detail.paymentMethod]} · réf. ${detail.paymentReference ?? "—"}` : "—"}
               </dd>
               {(detail.vatAmount ?? 0) > 0 && (
                 <>

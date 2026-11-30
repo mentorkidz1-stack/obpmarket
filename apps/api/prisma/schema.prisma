@@ -536,10 +536,12 @@ enum PaymentMethod {
 }
 
 /// Comment la commande a été (ou sera) payée — MANUEL est le flux de secours 0007,
-/// NYOLE est la passerelle intégrée en 0008 (docs/decisions/0008-nyole.md).
+/// NYOLE était la passerelle 0008 (conservée pour l'historique des anciennes commandes),
+/// FEDAPAY la remplace depuis 0024 (docs/decisions/0024-fedapay.md).
 enum PaymentProvider {
   MANUEL
   NYOLE
+  FEDAPAY
 }
 
 enum DeliveryMode {
@@ -571,8 +573,10 @@ model Order {
   paymentReference   String?
   paymentSubmittedAt DateTime?
 
-  /// Session de paiement Nyole (paymentProvider = NYOLE) — docs/decisions/0008-nyole.md.
+  /// Session de paiement Nyole (anciennes commandes, paymentProvider = NYOLE).
   nyoleSessionId String? @unique
+  /// Transaction FedaPay (paymentProvider = FEDAPAY) — docs/decisions/0024-fedapay.md.
+  fedapayTransactionId Int? @unique
 
   /// Remise des produits « retrait » : au dépôt (RETRAIT) ou à domicile par OBP (LIVRAISON).
   deliveryMode     DeliveryMode    @default(RETRAIT)

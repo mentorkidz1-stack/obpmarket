@@ -35,7 +35,9 @@ export default function OrderPage(props: PageProps<"/commandes/[id]">) {
   const [error, setError] = useState<string | null>(null);
   const pollCount = useRef(0);
 
-  const returningFromOnlinePayment = searchParams.paiement === "succes";
+  // FedaPay ajoute ?id=…&status=… à l'adresse de retour : on reconnaît le retour à l'un ou l'autre.
+  const paiement = typeof searchParams.paiement === "string" ? searchParams.paiement : "";
+  const returningFromOnlinePayment = paiement.startsWith("succes") || searchParams.status !== undefined;
 
   useEffect(() => {
     if (!ready) return;
