@@ -5,7 +5,10 @@ import type { Request, Response } from 'express';
 const DATA_URI = /^data:([\w/+.-]+);base64,(.+)$/s;
 
 export function baseUrl(req: Request): string {
-  return `${req.protocol}://${req.get('host')}`;
+  // Derrière nginx sous un sous-chemin (ex. /obp-api), le proxy l'annonce dans X-Forwarded-Prefix.
+  const raw = req.get('x-forwarded-prefix') ?? '';
+  const prefix = /^\/[\w/-]*$/.test(raw) ? raw.replace(/\/+$/, '') : '';
+  return `${req.protocol}://${req.get('host')}${prefix}`;
 }
 
 function version(value: string): string {
