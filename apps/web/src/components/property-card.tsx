@@ -2,7 +2,11 @@ import Link from "next/link";
 import { Money } from "@/components/money";
 import { Photo } from "@/components/photo";
 import { parseProductPhotos, type Property } from "@/lib/api";
-import { KIND_LABEL, areaEquivalent, formatArea, rentShort, statusLabel, typeLabel } from "@/lib/property";
+import { KIND_LABEL, areaEquivalent, formatArea, pricePerM2, rentShort, statusLabel, typeLabel } from "@/lib/property";
+import { formatFCFA } from "@/lib/format";
+
+/** « Titre foncier » écrit dans la situation foncière du bien : c'est la première question des acheteurs, on le montre sur la carte. */
+const hasTitleDeed = (p: Property) => /titre\s+foncier/i.test(p.titleDeed ?? "");
 
 export function PropertyPlaceholder({ type }: { type: Property["type"] }) {
   const land = type === "PARCELLE" || type === "TERRAIN_AGRICOLE";
@@ -31,6 +35,8 @@ export function PropertyCard({ property: p }: { property: Property }) {
   const area = formatArea(p.areaValue, p.areaUnit);
   const eq = areaEquivalent(p);
   const unavailable = p.status !== "DISPONIBLE";
+  const land = p.type === "PARCELLE" || p.type === "TERRAIN_AGRICOLE";
+  const perM2 = land ? pricePerM2(p) : null;
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-surface transition-shadow hover:shadow-[0_14px_34px_-18px_rgba(21,23,43,0.4)]">
@@ -82,11 +88,21 @@ export function PropertyCard({ property: p }: { property: Property }) {
           </p>
         )}
 
+        {hasTitleDeed(p) && (
+          <p className="mt-2.5 inline-flex w-fit items-center gap-1 rounded-md bg-brand-soft px-2 py-0.5 text-[11px] font-bold text-brand">
+            <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M5 12.5l4.5 4.5L19 7.5" />
+            </svg>
+            Titre foncier
+          </p>
+        )}
+
         <div className="mt-auto pt-3">
           <p className="font-display text-xl font-extrabold tabular-nums leading-tight">
             <Money value={p.price} unitClassName="text-xs font-semibold text-ink-2" />
             {p.kind === "LOCATION" && <span className="ml-1 text-xs font-semibold text-ink-2">{rentShort(p.rentPeriod)}</span>}
           </p>
+          {perM2 != null && <p className="text-[11px] font-semibold text-ink-2">soit {formatFCFA(perM2)} F le m²</p>}
           {p.negotiable && <p className="text-[11px] font-semibold text-up">Prix négociable</p>}
         </div>
       </div>

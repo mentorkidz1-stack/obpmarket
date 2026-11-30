@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { getExchangeRates, type ExchangeRates } from "@/lib/api";
+import { formatFCFA } from "@/lib/format";
 
 export type Currency = "XOF" | "EUR" | "USD" | "NGN" | "GHS";
 
@@ -62,13 +63,16 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
     (xof: number) => {
       const rate = currency === "XOF" || !rates ? null : rates.rates[currency];
       if (currency === "XOF" || rate == null) {
-        return { amount: new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(Math.round(xof)), symbol: "F", converted: false };
+        return { amount: formatFCFA(xof), symbol: "F", converted: false };
       }
       const meta = CURRENCIES.find((c) => c.code === currency)!;
+      // Même correction que formatFCFA : espace fine (absente de la police) → espace insécable.
       const amount = new Intl.NumberFormat("fr-FR", {
         minimumFractionDigits: meta.decimals,
         maximumFractionDigits: meta.decimals,
-      }).format(xof * rate);
+      })
+        .format(xof * rate)
+        .replace(/ /g, " ");
       return { amount, symbol: meta.symbol, converted: true };
     },
     [currency, rates],

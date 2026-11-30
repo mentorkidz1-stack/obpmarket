@@ -1,5 +1,7 @@
 export function formatFCFA(value: number): string {
-  return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(Math.round(value));
+  // fr-FR sépare les milliers par une espace fine (U+202F) que la police du site n'a pas : elle s'affichait « 78422 ».
+  // On la remplace par une espace insécable classique, présente dans toutes les polices.
+  return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(Math.round(value)).replace(/ /g, " ");
 }
 
 export function formatRelativeTime(iso: string): string {
@@ -22,10 +24,11 @@ const CATEGORY_PALETTE: Record<string, [string, string]> = {
   "Électroménager": ["#7C93A6", "#455C6C"],
 };
 
+// Teintes proches de la charte OBP (verts, terre, ardoise) : jamais de violet ou de couleur étrangère à la marque.
 const FALLBACK_PALETTE: Array<[string, string]> = [
-  ["#8FBF9E", "#3F7A57"],
+  ["#6DB58A", "#005826"],
   ["#8298A9", "#48606F"],
-  ["#C9A0DC", "#7B4D96"],
+  ["#C9A86A", "#86642A"],
 ];
 
 export function categoryGradient(categoryName: string): [string, string] {

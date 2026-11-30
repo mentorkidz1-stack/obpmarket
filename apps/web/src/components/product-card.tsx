@@ -6,7 +6,6 @@ import { useCart } from "@/components/cart-provider";
 import { useUI } from "@/components/ui-provider";
 import { useWishlist } from "@/components/wishlist-provider";
 import { Money } from "@/components/money";
-import { formatRelativeTime } from "@/lib/format";
 import type { Product, ReferencePrice } from "@/lib/api";
 import { useTax } from "@/components/tax-provider";
 
@@ -82,7 +81,7 @@ export function ProductCard({
       <p className="font-display text-xl font-extrabold tabular-nums leading-tight">
         <Money value={tax.show(price.value, product)} unitClassName="text-xs font-semibold text-ink-2" />
       </p>
-      <p className="font-mono text-[10.5px] text-ink-2">{tax.label ? `Prix ${tax.label}` : "Prix du jour"} · {formatRelativeTime(price.computedAt)}</p>
+      <p className="text-[11px] text-ink-2">{tax.label ? `Prix ${tax.label}` : "Prix du jour"}</p>
     </>
   ) : (
     <p className="text-sm text-ink-2">Prix bientôt disponible</p>

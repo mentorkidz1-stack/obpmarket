@@ -100,8 +100,9 @@ export function SiteHeader() {
     <>
       <div className="bg-ink px-4 py-2 text-[12px] font-semibold text-app sm:px-6">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
-          <p className="min-w-0 flex-1 text-center sm:text-left">
-            Paiement sécurisé par Mobile Money et carte bancaire · retrait au magasin ou livraison à domicile
+          <p className="min-w-0 flex-1 truncate text-center sm:text-left">
+            <span className="sm:hidden">Paiement Mobile Money · Retrait ou livraison</span>
+            <span className="hidden sm:inline">Paiement sécurisé par Mobile Money et carte bancaire · retrait au magasin ou livraison à domicile</span>
           </p>
           <div className="hidden flex-none items-center gap-4 sm:flex">
             <Link href="/comment-ca-marche" className="hover:underline">Comment ça marche</Link>

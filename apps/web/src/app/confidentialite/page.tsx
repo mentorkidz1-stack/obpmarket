@@ -30,7 +30,11 @@ const SECTIONS = [
   },
   {
     title: "Mesure d'audience",
-    text: "Nous mesurons la fréquentation du site (pages vues, provenance générale) avec un outil respectueux de la vie privée, sans cookie et sans identifier les visiteurs.",
+    text: "Le site n'utilise aucun outil de mesure d'audience ni aucun cookie publicitaire.",
+  },
+  {
+    title: "Vidéos",
+    text: "La page d'accueil présente un reportage hébergé sur YouTube. Le lecteur n'est chargé que si vous lancez la vidéo, depuis le domaine youtube-nocookie.com : YouTube peut alors recevoir des informations techniques sur votre visite, selon ses propres règles de confidentialité.",
   },
   {
     title: "Vos droits",

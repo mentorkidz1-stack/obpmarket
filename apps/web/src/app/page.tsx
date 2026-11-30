@@ -9,6 +9,12 @@ import { CategoryTiles, type CategoryCount } from "@/components/category-tiles";
 import { PriceMovers } from "@/components/price-movers";
 import { PromoBanners } from "@/components/promo-banners";
 import { TrustStrip } from "@/components/trust-strip";
+import { HomeHero } from "@/components/home-hero";
+import { HomeProperties } from "@/components/home-properties";
+import { HomeVideo } from "@/components/home-video";
+
+/** En dessous de ce nombre d'articles, les compteurs feraient paraître le site vide : on ne les montre pas. */
+const STATS_THRESHOLD = 20;
 
 // Page régénérée au plus toutes les 30 s : servie instantanément depuis le CDN, sans attendre l'API.
 export const revalidate = 30;
@@ -26,8 +32,7 @@ export default async function Home() {
     return (
       <main className="flex flex-1 items-center justify-center p-8 text-center">
         <p className="max-w-sm text-sm text-ink-2">
-          Impossible de joindre l&apos;API OBP Market. Vérifiez qu&apos;elle tourne sur{" "}
-          <code className="font-mono">http://localhost:3001</code>.
+          La boutique est momentanément indisponible. Réessayez dans quelques instants, ou écrivez-nous sur WhatsApp.
         </p>
       </main>
     );
@@ -48,7 +53,8 @@ export default async function Home() {
   }
   const categories = [...categoryCounts.values()].sort((a, b) => a.name.localeCompare(b.name, "fr"));
 
-  const feed = buildHomeFeed(products, priceByProduct, properties);
+  // Les biens immobiliers ont leur propre section (HomeProperties) : la grille « À la une » ne montre que les produits.
+  const feed = buildHomeFeed(products, priceByProduct, []);
 
   const stats = [
     { label: "Produits", value: products.length },
@@ -64,42 +70,40 @@ export default async function Home() {
 
   return (
     <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-16 sm:px-6">
+      <HomeHero />
+
       {banners.length > 0 && (
-        <section className="grid gap-4 pt-5 sm:pt-6 lg:grid-cols-[250px_1fr]">
+        <section className="mt-8 grid gap-4 lg:grid-cols-[250px_1fr]">
           <CategorySidebar categories={categories} propertyTypes={propertyTypes} />
           <BannerCarousel banners={banners} />
         </section>
       )}
 
-      <section className={`flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between ${banners.length > 0 ? "mt-8" : "pt-6"}`}>
-        <div>
-          <h1 className="font-display text-2xl font-extrabold leading-tight sm:text-[30px]">
-            Vos produits du quotidien et l&apos;immobilier, à prix accessibles.
-          </h1>
-          <p className="mt-1 max-w-xl text-sm text-ink-2">
-            Produits agricoles, vivriers et électroménagers vendus par OBP Market et ses partenaires, avec retrait au magasin ou livraison. Parcelles, maisons et chambres proposées par OBP.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2 sm:flex sm:gap-3">
+      {products.length + properties.length >= STATS_THRESHOLD && (
+        <section className="mt-8 grid grid-cols-3 gap-2 sm:flex sm:justify-end sm:gap-3">
           {stats.map((s) => (
             <div key={s.label} className="rounded-2xl border border-line bg-surface px-3 py-2.5 text-center sm:min-w-24">
               <p className="font-display text-xl font-extrabold tabular-nums sm:text-2xl">{s.value}</p>
               <p className="text-[11px] text-ink-2">{s.label}</p>
             </div>
           ))}
-        </div>
-      </section>
+        </section>
+      )}
 
       <CategoryTiles categories={categories} realEstate={{ count: properties.length, photo: propertyPhoto }} />
 
-      <HomeFeed items={feed} productCount={products.length} propertyCount={properties.length} />
+      <HomeProperties properties={properties} />
+
+      <HomeVideo />
+
+      <HomeFeed items={feed} productCount={products.length} />
 
       {products.length === 0 ? (
-        <p className="py-16 text-center text-sm text-ink-2">
-          Aucun produit pour l&apos;instant. Lancez le script de seed côté API (
-          <code className="font-mono">npm run seed</code>).
-        </p>
+        <>
+          <p className="py-12 text-center text-sm text-ink-2">De nouveaux produits arrivent très bientôt dans la boutique.</p>
+          <HowItWorks />
+          <TrustStrip />
+        </>
       ) : (
         <>
           <PriceMovers
