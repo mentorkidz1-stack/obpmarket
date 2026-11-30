@@ -5,7 +5,7 @@
  */
 export const SITE = {
   name: "OBP Market",
-  url: (process.env.NEXT_PUBLIC_SITE_URL ?? "https://obpmarket.vercel.app").replace(/\/$/, ""),
+  url: (process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.obpmarket.com").replace(/\/$/, ""),
   tagline: "Des prix accessibles, pour tous.",
   description:
     "OBP Market : produits agricoles, vivriers et électroménagers à prix accessibles, vendus par OBP et ses partenaires, avec retrait au magasin ou livraison au Bénin. Parcelles, maisons, chambres et guest houses proposés par OBP.",

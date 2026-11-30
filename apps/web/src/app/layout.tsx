@@ -11,7 +11,6 @@ import { CartDrawer } from "@/components/cart-drawer";
 import { MobileNav } from "@/components/mobile-nav";
 import { BackToTop } from "@/components/back-to-top";
 import { WhatsAppButton } from "@/components/whatsapp-button";
-import { Analytics } from "@vercel/analytics/next";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { ProductIconDefs } from "@/components/product-icons";
@@ -102,7 +101,6 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             </CurrencyProvider>
           </CartProvider>
         </AuthProvider>
-        <Analytics />
       </body>
     </html>
   );
